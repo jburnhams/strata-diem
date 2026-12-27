@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-27
 
+**Garmin sleep was not read, and all-day events ran a day long.** Found on the first import of real data.
+
+- `sources.py`: a night stored as the bare `dailySleepDTO` is read (the earlier code and its test assumed a wrapper); an all-day event's exclusive end becomes its last day.
+- `tests/unit/test_inbox.py`: both.
+
 **An inbox, groupings and proposed entries from your data.** Asked for: an inbox, potential groupings, then entries with their sources shown in the calendar as unapproved; day boundaries that allow for time zones and late nights, using Garmin sleep.
 
 - **new** `sources.py` (read-only: location, pim, garmin), `grouping.py` (days and groups), `inbox.py` (the import), a migration.

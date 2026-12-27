@@ -83,10 +83,11 @@ def _key(t: datetime.datetime) -> str:
 
 
 def sleep_of(data: object) -> Sleep | None:
-    """One night from Garmin's dailySleep answer; None for a night it has no times for."""
+    """One night from Garmin's dailySleep answer, whole or just its `dailySleepDTO` (garmin-sync stores the latter);
+    None for a night it has no times for."""
     if not isinstance(data, dict):
         return None
-    dto = cast("dict[str, Any]", data).get("dailySleepDTO")
+    dto = cast("dict[str, Any]", data).get("dailySleepDTO", cast("dict[str, Any]", data))
     if not isinstance(dto, dict):
         return None
     d = cast("dict[str, Any]", dto)
@@ -164,9 +165,13 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
             if ref in once:
                 continue
             once.add(ref)
+            end = _opt(e.end_at)
+            if e.all_day and end:
+                # calendars end an all-day event at the next midnight; the last day it is on is the one before
+                end = max(utc(e.start_at), end - datetime.timedelta(days=1))
             r.found.append(
                 Found(
-                    "google_calendar", "calendar", ref, e.summary[:300], utc(e.start_at), _opt(e.end_at),
+                    "google_calendar", "calendar", ref, e.summary[:300], utc(e.start_at), end,
                     place=(e.location or "")[:200] or None, all_day=bool(e.all_day),
                 )
             )  # fmt: skip

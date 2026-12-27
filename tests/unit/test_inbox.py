@@ -142,3 +142,18 @@ def test_ranges_and_months_are_checked(db: Session):
         inbox.Range(first=dt.date(2026, 3, 2), last=dt.date(2026, 3, 1))
     with pytest.raises(ValueError, match="not a month"):
         inbox.listing(db, "March")
+
+
+def test_a_night_stored_without_its_wrapper_and_an_all_day_event(db: Session):
+    night = {
+        "sleepStartTimestampGMT": ms(at(1, 23)),
+        "sleepEndTimestampGMT": ms(at(2, 7)),
+        "sleepEndTimestampLocal": ms(at(2, 8)),
+    }
+    put(db, sources.daily, kind="sleep", date="2026-03-02", json=night)
+    # ends at the midnight after its last day, as calendars write it
+    put(db, sources.events, id=1, account="a", uid="u1", summary="Away", start_at=at(3, 0), end_at=at(5, 0),
+        all_day=True)  # fmt: skip
+    r = inbox.run(db, SPAN)
+    assert r.nights == 1
+    assert [d.day for d in entries(db)[0].days] == [3, 4]
