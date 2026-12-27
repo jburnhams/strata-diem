@@ -4,6 +4,7 @@ import type { RouteObject } from 'react-router'
 import { CalendarScreen } from './screens/CalendarScreen'
 import { EntryFormScreen } from './screens/EntryFormScreen'
 import { EntryScreen } from './screens/EntryScreen'
+import { InboxScreen } from './screens/InboxScreen'
 import { Layout } from './screens/Layout'
 import { NotFoundScreen } from './screens/NotFoundScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -14,6 +15,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { index: true, element: <CalendarScreen /> },
+      { path: 'inbox', element: <InboxScreen /> },
       { path: 'new', element: <EntryFormScreen /> },
       { path: 'entries/:id', element: <EntryScreen /> },
       { path: 'entries/:id/edit', element: <EntryFormScreen /> },

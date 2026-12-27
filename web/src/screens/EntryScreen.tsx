@@ -30,6 +30,7 @@ import { dayName, timeRange } from '../dates'
 export function explain(e: Entry): string {
   if (e.status === 'future') return 'It has not started yet.'
   if (e.confirmed_by_hand) return 'You said it happened.'
+  if (e.proposed) return 'Put together from your data and not yet looked at.'
   if (e.status === 'confirmed') return 'A photo or your location history agrees with another source.'
   return 'Nothing yet shows you were there as well as one other source. You may not have gone.'
 }

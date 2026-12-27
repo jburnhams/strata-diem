@@ -10,6 +10,8 @@ From strata-python: health, settings, system, docs, the error answers and the we
     PUT /api/entries/{id}/confirmation      say it happened, or take that back
     POST /api/entries/{id}/evidence         attach a source
     DELETE /api/entries/{id}/evidence/{e}   detach one
+    GET /api/inbox?month=YYYY-MM            what the sources said, and the entry each went into
+    POST /api/inbox/import                  read the sources for some days and propose entries
 
 The routes are typed (response models from `diary`), so `./diem openapi` writes `web/openapi.json`."""
 
@@ -22,7 +24,7 @@ from sqlalchemy.orm import Session
 from strata_python import web
 from strata_python.db.web import DbSession, add_database
 
-from strata_diem import __version__, db, diary, settings, system
+from strata_diem import __version__, db, diary, inbox, settings, system
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -80,6 +82,14 @@ def create_app() -> FastAPI:
     @app.delete("/api/entries/{entry_id}/evidence/{evidence_id}")
     def delete_evidence(entry_id: int, evidence_id: int, s: DbSession) -> diary.EntryOut:
         return diary.remove_evidence(s, entry_id, evidence_id)
+
+    @app.get("/api/inbox")
+    def get_inbox(month: str, s: DbSession) -> list[inbox.InboxItem]:
+        return inbox.listing(s, month)
+
+    @app.post("/api/inbox/import")
+    def post_import(b: inbox.Range, s: DbSession) -> inbox.Imported:
+        return inbox.run(s, b)
 
     web.add_web(app, STATIC, LANDING)  # last: its catch-all serves the web app at every other path
     return app

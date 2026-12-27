@@ -52,3 +52,10 @@ def test_set_serve_and_openapi_commands(
     out = tmp_path / "openapi.json"
     assert cli.main(["openapi", "-o", str(out)]) == 0
     assert '"/api/entries"' in out.read_text(encoding="utf8")
+
+
+def test_import_command(capsys: pytest.CaptureFixture[str], db_env: str):
+    assert cli.main(["import", "--from", "2026-03-01", "--to", "2026-03-07"]) == 0
+    out = capsys.readouterr().out
+    assert "0 entries proposed" in out
+    assert "not in this database: location.stays" in out

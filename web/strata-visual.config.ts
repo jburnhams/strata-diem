@@ -23,6 +23,7 @@ export default defineVisualConfig({
     routes: [
       { name: 'calendar', path: '/?month=2026-11&day=2026-11-06' },
       { name: 'entry', path: '/entries/1' },
+      { name: 'inbox', path: '/inbox?month=2026-11' },
       { name: 'new', path: '/new?date=2026-11-06' },
       { name: 'system', path: '/system' },
       { name: 'settings', path: '/settings', states: { general: [], appearance: { path: '/settings?tab=appearance' } } },

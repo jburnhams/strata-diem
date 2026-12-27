@@ -1,0 +1,178 @@
+"""Read-only look at what other jobs have already loaded into the shared database: stays, journeys and photo positions
+(schema `location`, strata-takeout), calendar events (schema `pim`, strata-takeout) and sleep (schema `garmin`,
+garmin-sync). Nothing here is ever written; a schema that is not there is reported, not silently skipped."""
+
+import datetime
+from dataclasses import dataclass, field
+from typing import Any, cast
+
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table, Text, inspect, select
+from sqlalchemy.orm import Session
+
+from strata_diem.grouping import Sleep
+
+SCHEMAS = ("location", "pim", "garmin")
+MARGIN = datetime.timedelta(days=2)
+PHOTOS = ("google-photos", "iphone-photos")
+
+theirs = MetaData()
+stays = Table(
+    "stays", theirs, Column("id", Integer, primary_key=True), Column("account", String(32)),
+    Column("start_at", DateTime(timezone=True)), Column("end_at", DateTime(timezone=True)),
+    Column("lat", Float), Column("lon", Float), Column("name", Text), Column("label", String(64)),
+    schema="location",
+)  # fmt: skip
+journeys = Table(
+    "journeys", theirs, Column("id", Integer, primary_key=True), Column("account", String(32)),
+    Column("kind", String(8)), Column("start_at", DateTime(timezone=True)), Column("end_at", DateTime(timezone=True)),
+    Column("start_lat", Float), Column("start_lon", Float), Column("distance_m", Float), Column("mode", String(64)),
+    Column("mode_from", String(8)), schema="location",
+)  # fmt: skip
+points = Table(
+    "points", theirs, Column("id", Integer, primary_key=True), Column("account", String(32)),
+    Column("source", String(32)), Column("ext_id", Text), Column("at", DateTime(timezone=True)),
+    Column("lat", Float), Column("lon", Float), Column("doubt", String(32)), Column("details", JSON),
+    schema="location",
+)  # fmt: skip
+events = Table(
+    "events", theirs, Column("id", Integer, primary_key=True), Column("account", String(32)),
+    Column("uid", Text), Column("recurrence_id", Text), Column("summary", Text), Column("location", Text),
+    Column("start_at", DateTime(timezone=True)), Column("end_at", DateTime(timezone=True)), Column("all_day", Boolean),
+    Column("status", String(32)), schema="pim",
+)  # fmt: skip
+daily = Table(
+    "daily", theirs, Column("kind", Text, primary_key=True), Column("date", Text, primary_key=True),
+    Column("json", JSON), schema="garmin",
+)  # fmt: skip
+
+
+@dataclass
+class Found:
+    """One thing a source says, ready to be kept as evidence."""
+
+    source: str
+    kind: str
+    ref: str
+    title: str
+    start: datetime.datetime
+    end: datetime.datetime | None = None
+    place: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    link: str | None = None
+    all_day: bool = False
+
+
+@dataclass
+class Reading:
+    found: list[Found] = field(default_factory=list[Found])
+    sleeps: list[Sleep] = field(default_factory=list[Sleep])
+    missing: list[str] = field(default_factory=list[str])  # "schema.table" not in this database
+
+
+def utc(t: datetime.datetime) -> datetime.datetime:
+    return t.replace(tzinfo=datetime.UTC) if t.tzinfo is None else t.astimezone(datetime.UTC)
+
+
+def _opt(t: datetime.datetime | None) -> datetime.datetime | None:
+    return utc(t) if t else None
+
+
+def _key(t: datetime.datetime) -> str:
+    return utc(t).strftime("%Y%m%dT%H%M%SZ")
+
+
+def sleep_of(data: object) -> Sleep | None:
+    """One night from Garmin's dailySleep answer; None for a night it has no times for."""
+    if not isinstance(data, dict):
+        return None
+    dto = cast("dict[str, Any]", data).get("dailySleepDTO")
+    if not isinstance(dto, dict):
+        return None
+    d = cast("dict[str, Any]", dto)
+    start, end, local = (d.get(k) for k in ("sleepStartTimestampGMT", "sleepEndTimestampGMT", "sleepEndTimestampLocal"))
+    if not (isinstance(start, int) and isinstance(end, int) and isinstance(local, int)):
+        return None
+    at = [datetime.datetime.fromtimestamp(ms / 1000, datetime.UTC) for ms in (start, end)]
+    return Sleep(at[0], at[1], datetime.timedelta(milliseconds=local - end))
+
+
+def _translated(db: Session) -> None:
+    """SQLite (tests, a laptop) has no schemas: their tables sit beside the app's own."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.bind = db.get_bind().execution_options(schema_translate_map=dict.fromkeys(SCHEMAS))
+
+
+def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
+    """Everything that starts in `first`..`last`, with a margin so days can be cut properly at both ends."""
+    _translated(db)
+    lo = datetime.datetime.combine(first, datetime.time(), datetime.UTC) - MARGIN
+    hi = datetime.datetime.combine(last, datetime.time(), datetime.UTC) + datetime.timedelta(1) + MARGIN
+    r = Reading()
+    sqlite = db.get_bind().dialect.name == "sqlite"
+    seen = inspect(db.connection())
+
+    def has(t: Table) -> bool:
+        there = seen.has_table(t.name, schema=None if sqlite else t.schema)
+        if not there:
+            r.missing.append(f"{t.schema}.{t.name}")
+        return there
+
+    if has(stays):
+        q = select(stays).where(stays.c.start_at >= lo, stays.c.start_at < hi)
+        for s in db.execute(q):
+            name = s.name or (s.label.capitalize() if s.label else None)
+            r.found.append(
+                Found(
+                    "places", "stay", f"stay:{s.account}:{_key(s.start_at)}",
+                    f"At {name}" if name else "Stayed somewhere", utc(s.start_at), utc(s.end_at),
+                    place=name, lat=s.lat, lon=s.lon,
+                )
+            )  # fmt: skip
+    if has(journeys):
+        q = select(journeys).where(journeys.c.start_at >= lo, journeys.c.start_at < hi, journeys.c.kind == "journey")
+        for j in db.execute(q):
+            sport = j.mode_from == "activity"
+            r.found.append(
+                Found(
+                    "places", "activity" if sport else "journey", f"journey:{j.account}:{_key(j.start_at)}",
+                    f"{str(j.mode).replace('_', ' ').capitalize()}, {j.distance_m / 1000:.1f} km",
+                    utc(j.start_at), utc(j.end_at), lat=j.start_lat, lon=j.start_lon,
+                )
+            )  # fmt: skip
+    if has(points):
+        # doubtful positions are mostly other people's pictures (shared albums, partners): not evidence of being there
+        q = select(points).where(
+            points.c.at >= lo, points.c.at < hi, points.c.source.in_(PHOTOS), points.c.doubt.is_(None)
+        )
+        for p in db.execute(q):
+            details = cast("dict[str, Any]", p.details or {})
+            r.found.append(
+                Found(
+                    "photo", "photo", f"photo:{p.source}:{p.ext_id}"[:300], str(details.get("title") or "Photo")[:300],
+                    utc(p.at), lat=p.lat, lon=p.lon, link=details.get("url"),
+                )
+            )  # fmt: skip
+    if has(events):
+        q = select(events).where(events.c.start_at >= lo, events.c.start_at < hi).order_by(events.c.id)
+        once: set[str] = set()
+        for e in db.execute(q):
+            if (e.status or "").upper() == "CANCELLED" or not e.summary:
+                continue
+            # the same event often comes from several exports and calendars
+            ref = f"event:{e.uid or e.summary}:{e.recurrence_id or _key(e.start_at)}"[:300]
+            if ref in once:
+                continue
+            once.add(ref)
+            r.found.append(
+                Found(
+                    "google_calendar", "calendar", ref, e.summary[:300], utc(e.start_at), _opt(e.end_at),
+                    place=(e.location or "")[:200] or None, all_day=bool(e.all_day),
+                )
+            )  # fmt: skip
+    if has(daily):
+        q = select(daily.c.json).where(
+            daily.c.kind == "sleep", daily.c.date >= lo.date().isoformat(), daily.c.date <= hi.date().isoformat()
+        )
+        r.sleeps = sorted((s for s in map(sleep_of, db.scalars(q)) if s), key=lambda s: s.end)
+    return r

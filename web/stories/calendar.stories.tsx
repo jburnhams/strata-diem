@@ -18,5 +18,6 @@ export const Loading: Story = { beforeEach: ({ msw }) => msw.use(entriesLoading)
 export const Empty: Story = { beforeEach: ({ msw }) => msw.use(entriesEmpty) }
 export const ServerError: Story = { beforeEach: ({ msw }) => msw.use(entriesError) }
 export const Phone: Story = { tags: ['visual-phone'] }
+export const Inbox: Story = { render: () => <AppAt route="/inbox?month=2026-11" /> }
 export const Entry: Story = { render: () => <AppAt route="/entries/1" /> }
 export const NewEntry: Story = { render: () => <AppAt route="/new?date=2026-11-06" /> }

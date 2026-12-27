@@ -26,9 +26,13 @@ PRESENCE: frozenset[str] = frozenset(
 )  # sources that show you were there, not only that you meant to
 
 
-def status(sources: list[str], start: datetime.datetime, by_hand: bool, now: datetime.datetime) -> Status:
+def status(
+    sources: list[str], start: datetime.datetime, by_hand: bool, now: datetime.datetime, proposed: bool = False
+) -> Status:
     if start > now:
         return "future"
+    if proposed and not by_hand:
+        return "possible"  # a grouping nobody has looked at, however well its sources agree
     if by_hand or (PRESENCE & set(sources) and len(set(sources)) > 1):
         return "confirmed"
     return "possible"
@@ -80,6 +84,7 @@ class EntryOut(ApiModel):
     kind: Kind
     status: Status
     confirmed_by_hand: bool
+    proposed: bool
     date: datetime.date
     start: str | None  # "19:30" in the configured zone; None for all day
     end_date: datetime.date | None
@@ -99,8 +104,13 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC)
 
 
-def _seen(e: Evidence) -> str | None:
-    zone = settings.timezone()
+def _zone(row: Entry) -> datetime.tzinfo:
+    if row.offset_minutes is None:
+        return settings.timezone()
+    return datetime.timezone(datetime.timedelta(minutes=row.offset_minutes))
+
+
+def _seen(e: Evidence, zone: datetime.tzinfo) -> str | None:
     times = [_utc(t).astimezone(zone).strftime("%H:%M") for t in (e.start_at, e.end_at) if t]
     return " to ".join(times) or None
 
@@ -112,18 +122,29 @@ def _aware(t: datetime.datetime | None) -> datetime.datetime | None:
 
 
 def out(row: Entry, now: datetime.datetime | None = None) -> EntryOut:
-    zone = settings.timezone()
+    zone = _zone(row)
     start = _utc(row.start_at).astimezone(zone)
     end = _utc(row.end_at).astimezone(zone) if row.end_at else None
     last = max(end.date(), start.date()) if end else start.date()
-    days = [start.date() + datetime.timedelta(n) for n in range(min((last - start.date()).days, 365) + 1)]
+    first = row.day or start.date()
+    # a night out that runs past midnight stays on the day it belongs to
+    if row.day and end and (end - start) < datetime.timedelta(days=1):
+        last = first
+    days = [first + datetime.timedelta(n) for n in range(max(0, min((last - first).days, 365)) + 1)]
     return EntryOut(
         id=row.id,
         title=row.title,
         kind=cast("Kind", row.kind),  # only ever a Kind: EntryIn validates it
-        status=status([e.source for e in row.evidence], _utc(row.start_at), row.confirmed_by_hand, now or _now()),
+        status=status(
+            [e.source for e in row.evidence if not e.ignored],
+            _utc(row.start_at),
+            row.confirmed_by_hand,
+            now or _now(),
+            row.proposed,
+        ),
         confirmed_by_hand=row.confirmed_by_hand,
-        date=start.date(),
+        proposed=row.proposed,
+        date=first,
         start=None if row.all_day else start.strftime("%H:%M"),
         end_date=end.date() if end else None,
         end=end.strftime("%H:%M") if end and not row.all_day else None,
@@ -140,15 +161,15 @@ def out(row: Entry, now: datetime.datetime | None = None) -> EntryOut:
                 lat=e.lat,
                 lon=e.lon,
                 people=e.people or [],
-                seen=_seen(e),
+                seen=_seen(e, zone),
             )
             for e in row.evidence
+            if not e.ignored
         ],
     )
 
 
-def _times(b: EntryIn) -> tuple[datetime.datetime, datetime.datetime | None, bool]:
-    zone = settings.timezone()
+def _times(b: EntryIn, zone: datetime.tzinfo) -> tuple[datetime.datetime, datetime.datetime | None, bool]:
     all_day = b.start is None
     if all_day and b.end is not None:
         raise ValueError("Give a start time as well as an end time, or neither for all day.")
@@ -188,7 +209,12 @@ def month(db: Session, month: str) -> list[EntryOut]:
     lo, hi = (datetime.datetime.combine(d, datetime.time(), zone).astimezone(datetime.UTC) for d in (first, after))
     q = (
         select(Entry)
-        .where(Entry.start_at < hi, or_(Entry.start_at >= lo, Entry.end_at >= lo))
+        .where(
+            or_(
+                Entry.day.between(first, after - datetime.timedelta(1)),
+                Entry.day.is_(None) & (Entry.start_at < hi) & or_(Entry.start_at >= lo, Entry.end_at >= lo),
+            )
+        )
         .order_by(Entry.start_at, Entry.id)
     )
     now = _now()
@@ -200,13 +226,18 @@ def save(db: Session, b: EntryIn, entry_id: int | None = None) -> EntryOut:
     title = b.title.strip()
     if not title:
         raise ValueError("Give the entry a title.")
-    start, end, all_day = _times(b)
     now = _now()
-    if entry_id is None:
+    row = None if entry_id is None else _get(db, entry_id)
+    # typed times are read in the zone they were shown in
+    start, end, all_day = _times(b, _zone(row) if row else settings.timezone())
+    if row is None:
         row = Entry(title=title, kind=b.kind, start_at=start, created=now, updated=now)
         db.add(row)
     else:
-        row = _get(db, entry_id)
+        row.proposed = False  # yours now: an import leaves it alone
+        # the date is what was typed, unless it was left as shown
+        if row.day and b.date != row.day:
+            row.day = None
     row.title, row.kind, row.start_at, row.end_at, row.all_day = title, b.kind, start, end, all_day
     row.place, row.notes, row.updated = _clean(b.place), _clean(b.notes), now
     db.commit()
@@ -216,6 +247,7 @@ def save(db: Session, b: EntryIn, entry_id: int | None = None) -> EntryOut:
 def confirm(db: Session, entry_id: int, confirmed: bool) -> EntryOut:
     row = _get(db, entry_id)
     row.confirmed_by_hand, row.updated = confirmed, _now()
+    row.proposed = row.proposed and not confirmed
     db.commit()
     return out(row)
 
@@ -223,6 +255,10 @@ def confirm(db: Session, entry_id: int, confirmed: bool) -> EntryOut:
 def remove(db: Session, entry_id: int) -> EntryOut:
     row = _get(db, entry_id)
     gone = out(row)
+    # what a source said outlives the entry, set aside so the next import does not propose it again
+    for e in [e for e in row.evidence if e.kind]:
+        e.ignored = True
+        row.evidence.remove(e)
     db.delete(row)
     db.commit()
     return gone
@@ -251,6 +287,7 @@ def add_evidence(db: Session, entry_id: int, b: EvidenceIn) -> EntryOut:
             end_at=_aware(b.end_at),
         )
     )
+    row.proposed = False
     db.commit()
     return out(row)
 
@@ -261,6 +298,11 @@ def remove_evidence(db: Session, entry_id: int, evidence_id: int) -> EntryOut:
     if found is None:
         raise KeyError(f"Entry {entry_id} has no source {evidence_id}.")
     row.evidence.remove(found)
+    row.proposed = False
+    if found.kind:
+        found.ignored = True  # back to the inbox, set aside
+    else:
+        db.delete(found)
     db.commit()
     return out(row)
 
