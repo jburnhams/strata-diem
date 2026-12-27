@@ -1,6 +1,6 @@
 // Sample data for the mock server: the same records answer the tests, the stories and the screenshots.
 // Every name and place is made up. Dates are fixed, so screenshots do not change from day to day.
-import type { Entry, Evidence, Settings, SystemStatus } from '../api'
+import type { Entry, Evidence, InboxItem, Settings, SystemStatus } from '../api'
 
 export const defaultSettings: Settings = { timezone: 'Europe/London' }
 
@@ -25,6 +25,7 @@ const entry = (id: number, date: string, title: string, extra: Partial<Entry>): 
   kind: 'appointment',
   status: 'possible',
   confirmed_by_hand: false,
+  proposed: false,
   start: null,
   end: null,
   end_date: null,
@@ -80,3 +81,28 @@ export const systemStatus: SystemStatus = {
 
 /** The same server with its disk past the "nearly full" threshold. */
 export const systemNearlyFull: SystemStatus = { ...systemStatus, home_bytes: 2.4 * GB, folders: home(512 * GB, 20 * GB) }
+
+const found = (
+  id: number,
+  day: string,
+  time: string | null,
+  source: InboxItem['source'],
+  title: string,
+  entry: number | null,
+): InboxItem => ({
+  id,
+  source,
+  title,
+  day,
+  time,
+  entry_id: entry,
+  entry_title: entry ? (initialEntries.find(e => e.id === entry)?.title ?? null) : null,
+  ignored: entry === null && time !== null,
+})
+
+export const initialInbox: InboxItem[] = [
+  found(1, '2026-11-06', '19:12', 'places', 'At Harbour Playhouse', 1),
+  found(2, '2026-11-06', '19:30', 'google_calendar', 'Theatre with Grace', 1),
+  found(3, '2026-11-02', '08:05', 'photo', 'IMG_0412.jpg', null),
+  found(4, '2026-11-02', null, 'google_calendar', 'Half term', null),
+]

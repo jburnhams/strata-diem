@@ -209,6 +209,10 @@
       ],
       "title": "Place"
      },
+     "proposed": {
+      "title": "Proposed",
+      "type": "boolean"
+     },
      "start": {
       "anyOf": [
        {
@@ -240,6 +244,7 @@
      "kind",
      "status",
      "confirmed_by_hand",
+     "proposed",
      "date",
      "start",
      "end_date",
@@ -529,6 +534,139 @@
      }
     },
     "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "Imported": {
+    "properties": {
+     "found": {
+      "title": "Found",
+      "type": "integer"
+     },
+     "missing": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "new": {
+      "title": "New",
+      "type": "integer"
+     },
+     "nights": {
+      "title": "Nights",
+      "type": "integer"
+     },
+     "proposed": {
+      "title": "Proposed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "found",
+     "new",
+     "proposed",
+     "nights",
+     "missing"
+    ],
+    "title": "Imported",
+    "type": "object"
+   },
+   "InboxItem": {
+    "properties": {
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "entry_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entry Id"
+     },
+     "entry_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entry Title"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "ignored": {
+      "title": "Ignored",
+      "type": "boolean"
+     },
+     "source": {
+      "enum": [
+       "google_calendar",
+       "gmail",
+       "places",
+       "photo",
+       "other"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "source",
+     "title",
+     "day",
+     "time",
+     "entry_id",
+     "entry_title",
+     "ignored"
+    ],
+    "title": "InboxItem",
+    "type": "object"
+   },
+   "Range": {
+    "properties": {
+     "first": {
+      "format": "date",
+      "title": "First",
+      "type": "string"
+     },
+     "last": {
+      "format": "date",
+      "title": "Last",
+      "type": "string"
+     }
+    },
+    "required": [
+     "first",
+     "last"
+    ],
+    "title": "Range",
     "type": "object"
    },
    "ServiceStatus": {
@@ -1061,6 +1199,87 @@
      }
     },
     "summary": "Get Health"
+   }
+  },
+  "/api/inbox": {
+   "get": {
+    "operationId": "get_inbox_api_inbox_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "month",
+      "required": true,
+      "schema": {
+       "title": "Month",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/InboxItem"
+         },
+         "title": "Response Get Inbox Api Inbox Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Inbox"
+   }
+  },
+  "/api/inbox/import": {
+   "post": {
+    "operationId": "post_import_api_inbox_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Range"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Imported"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Import"
    }
   },
   "/api/settings": {

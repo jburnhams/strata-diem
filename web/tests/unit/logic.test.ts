@@ -27,6 +27,7 @@ describe('the calendar', () => {
   })
 
   it('explains each status', () => {
+    expect(explain({ ...theatre, status: 'possible', proposed: true })).toMatch(/not yet looked at/)
     expect(explain(theatre)).toMatch(/agrees with another source/)
     expect(explain({ ...theatre, confirmed_by_hand: true })).toBe('You said it happened.')
     expect(explain({ ...theatre, status: 'future' })).toBe('It has not started yet.')

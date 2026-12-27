@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-27
 
+**An inbox, groupings and proposed entries from your data.** Asked for: an inbox, potential groupings, then entries with their sources shown in the calendar as unapproved; day boundaries that allow for time zones and late nights, using Garmin sleep.
+
+- **new** `sources.py` (read-only: location, pim, garmin), `grouping.py` (days and groups), `inbox.py` (the import), a migration.
+- `diary.py`, `models.py`: proposed entries, evidence without an entry, set-aside sources.
+- `server/app.py`, `cli.py`: `GET /api/inbox`, `POST /api/inbox/import`, `diem import`.
+- `web/`: **new** Inbox screen, with mocks, story, tests and baselines (all screens changed: the nav has Inbox).
+- `docs/data-model.md`: the pipeline and its rules. Corrects the earlier note that the inbox was an open question.
+
 **The template became Diem, a calendar of what happened.** Asked for: standard appointment fields without recurrence, status future, possible and confirmed, a source, link and type, several sources to confirm, and a frontend first.
 
 - `src/app/` renamed `src/strata_diem/`, launchers `diem`, `diem.cmd`, `deploy/diem.service`, port 8383.

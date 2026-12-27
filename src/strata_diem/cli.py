@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from strata_python import cli as shared
 
-from strata_diem import __version__, db, diary, settings
+from strata_diem import __version__, db, diary, inbox, settings
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -38,6 +38,19 @@ def cmd_entries(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    today = datetime.datetime.now(settings.timezone()).date()
+    last = args.to or today
+    span = inbox.Range(first=args.since or last - datetime.timedelta(30), last=last)
+    with db.session() as s:
+        r = inbox.run(s, span)
+    print(f"  {span.first} to {span.last}: {r.found} found ({r.new} new), {r.proposed} entries proposed, "
+          f"{r.nights} nights of sleep")  # fmt: skip
+    for name in r.missing:
+        print(f"  not in this database: {name}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="diem")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -48,6 +61,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     e.add_argument("--month", help="YYYY-MM (default: this month)")
     e.add_argument("--json", action="store_true")
     e.set_defaults(fn=cmd_entries)
+    i = sub.add_parser("import", help="read the sources and propose entries")
+    i.add_argument("--from", dest="since", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: 30 days back)")
+    i.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: today)")
+    i.set_defaults(fn=cmd_import)
     shared.add_set(sub, settings.SETTINGS)
     shared.add_serve(sub, run_server, default_port=8383)
     shared.add_openapi(sub, create_app)

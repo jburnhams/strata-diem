@@ -3,7 +3,7 @@
 // one route into another state: `server.use(entriesError)`.
 import { delay, HttpResponse, http } from 'msw'
 import type { Entry, EntryIn, EvidenceIn, Settings } from '../api'
-import { defaultSettings, initialEntries, systemNearlyFull as nearlyFull, systemStatus } from './fixtures'
+import { defaultSettings, initialEntries, initialInbox, systemNearlyFull as nearlyFull, systemStatus } from './fixtures'
 
 /** What the mock server holds. Writes change it, so a test can add an entry and see it listed. */
 export const mock = {
@@ -44,6 +44,11 @@ export const handlers = [
     mock.settings = { ...mock.settings, ...((await request.json()) as Partial<Settings>) }
     return HttpResponse.json(mock.settings)
   }),
+  http.get(at('/api/inbox'), ({ request }) => {
+    const month = new URL(request.url).searchParams.get('month') ?? ''
+    return HttpResponse.json(initialInbox.filter(i => i.day.startsWith(month)))
+  }),
+  http.post(at('/api/inbox/import'), () => HttpResponse.json({ found: 3, new: 1, proposed: 1, nights: 30, missing: [] })),
   http.get(at('/api/entries'), ({ request }) => {
     const month = new URL(request.url).searchParams.get('month') ?? ''
     return HttpResponse.json(mock.entries.filter(e => e.days.some(d => d.startsWith(month))))
@@ -120,3 +125,7 @@ export const settingsError = http.get(at('/api/settings'), down)
 export const saveSettingsFails = http.put(at('/api/settings'), down)
 /** A server installed from a wheel (no source commit) whose home folder's disk could not be read. */
 export const systemUnread = http.get(at('/api/system'), () => HttpResponse.json({ ...systemStatus, commit: null, folders: [] }))
+
+export const importMissing = http.post(at('/api/inbox/import'), () =>
+  HttpResponse.json({ found: 0, new: 0, proposed: 0, nights: 0, missing: ['pim.events', 'garmin.daily'] }),
+)

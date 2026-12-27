@@ -12,6 +12,8 @@ export type EvidenceIn = Schema<'EvidenceIn'>
 export type Kind = Entry['kind']
 export type Source = Evidence['source']
 export type EntryStatus = Entry['status']
+export type InboxItem = Schema<'InboxItem'>
+export type Imported = Schema<'Imported'>
 export type Settings = Schema<'DiemSettings'>
 export type SystemStatus = Schema<'StrataDiemSystemInfo'>
 export type Folder = Schema<'Folder'>
@@ -23,6 +25,7 @@ export const keys = {
   entries: ['entries'],
   month: (month: string) => ['entries', 'month', month],
   entry: (id: number) => ['entries', 'one', id],
+  inbox: ['entries', 'inbox'],
   settings: ['settings'],
   system: ['system'],
 } as const

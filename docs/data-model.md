@@ -11,8 +11,10 @@
 | `start_at`, `end_at`, `all_day` | UTC; typed and shown in the `timezone` setting |
 | `place`, `lat`, `lon` | where |
 | `confirmed_by_hand` | your own say-so |
+| `proposed` | grouped by an import and not yet touched |
+| `day`, `offset_minutes` | the day it belongs to and the local zone there, when not those of `start_at` |
 
-`evidence`: each thing that says so, many to an entry.
+`evidence`: each thing that says so, many to an entry, or none yet (the inbox).
 
 | column | what |
 |---|---|
@@ -27,13 +29,34 @@
 Worked out on each read, not stored (`diary.status`):
 
 1. Not started yet: **future**.
-2. You confirmed it, or a source that shows you were there (`places`, `photo`) agrees with another source: **confirmed**.
-3. Otherwise **possible**. A calendar event plus a booking email stays here: both say you meant to go.
+2. Proposed by an import and not looked at: **possible**, whatever its sources.
+3. You confirmed it, or a source that shows you were there (`places`, `photo`) agrees with another source: **confirmed**.
+4. Otherwise **possible**. A calendar event plus a booking email stays here: both say you meant to go.
+
+## From sources to entries
+
+`diem import --from 2026-03-01 --to 2026-03-31` (or "Read this month" on the Inbox screen) runs `inbox.run`:
+
+1. **Read** (`sources.py`, read-only, same database): stays and journeys (`location.stays`, `location.journeys`),
+   positioned photos (`location.points`, doubtful ones left out), calendar events (`pim.events`) and nights of sleep
+   (`garmin.daily`). A table that is not there is named in the result.
+2. **Keep** each as evidence, keyed by `(source, ref)`. What a source no longer says is dropped unless you touched it.
+3. **Cut into days** (`grouping.assign_days`). A day runs from waking to waking, from the watch's sleep times, which also
+   give the local time zone. Without them: before 05:00 an item carries on the evening it follows (under 4 h quiet);
+   after longer quiet, from 02:00 it is an early start and before 02:00 still the night before.
+4. **Group** (`grouping.group`): spans that mostly overlap, are of a like length and are within 500 m are one happening
+   (so a meeting does not swallow the working day); a photo joins the tightest span it falls in, else photos within
+   30 minutes and 500 m make one.
+5. **Propose** an entry per group. A proposed entry is at most `possible` until you confirm or edit it; from then on an
+   import leaves it alone. Removing an entry or a source sets the source aside, so it is not proposed again.
+
+The database user needs `USAGE` on schemas `location`, `pim` and `garmin` and `SELECT` on those tables.
 
 ## Open questions
 
-- Is a single photo with coordinates enough to confirm by itself? Today it is not.
-- A photo only shows you were there if you took it or are in it; importers must decide that before attaching it.
-- How detective work runs: importers propose evidence, something matches it to entries by time and place, and you accept or reject what it is unsure of. That wants an inbox of unattached evidence (`entry_id` nullable) and a `match_confidence`.
-- People as their own table (shared with the face store in strata-models) instead of names on evidence.
-- Where it lives: its own schema on the shared Postgres. Reading `unified.events_all`, `unified.emails_all` and schema `location` directly there, against copying what each entry needs (as `evidence` allows).
+- What should approve an entry without you looking: which combinations of sources, and how sure?
+- Gmail: a booking email's own date is when it was sent, not when you went, so the event date has to be read out of it
+  (a model's job). Not imported yet.
+- Recurring calendar events give only their first date.
+- People on a photo (Google Takeout names them; strata-models has faces) are not read yet.
+- Entries with no watch and no location abroad use the `timezone` setting.

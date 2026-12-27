@@ -9,7 +9,20 @@ Portable types only, so the same code runs on the SQLite fallback and on the sha
 
 import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, MetaData, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column, relationship
 from strata_python.db import NAMING_CONVENTION
 
@@ -23,7 +36,9 @@ class Evidence(Base):
     __table_args__ = (UniqueConstraint("source", "ref"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
-    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), index=True, init=False)
+    entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entries.id", ondelete="CASCADE"), index=True, init=False
+    )  # None: still in the inbox
     source: Mapped[str] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(300))
     created: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
@@ -35,6 +50,9 @@ class Evidence(Base):
     lat: Mapped[float | None] = mapped_column(Float, default=None)
     lon: Mapped[float | None] = mapped_column(Float, default=None)
     people: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    kind: Mapped[str | None] = mapped_column(String(16), default=None)  # set by the importer; None: typed by hand
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # you said: not this
 
 
 class Entry(Base):
@@ -54,6 +72,11 @@ class Entry(Base):
     lon: Mapped[float | None] = mapped_column(Float, default=None)
     notes: Mapped[str | None] = mapped_column(Text, default=None)
     confirmed_by_hand: Mapped[bool] = mapped_column(Boolean, default=False)
+    proposed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # grouped, not yet touched
+    day: Mapped[datetime.date | None] = mapped_column(Date, default=None, index=True)  # when not the start's own date
+    offset_minutes: Mapped[int | None] = mapped_column(
+        Integer, default=None
+    )  # local zone there, when not the setting's
     evidence: Mapped[list[Evidence]] = relationship(
-        cascade="all, delete-orphan", order_by=Evidence.id, lazy="selectin", default_factory=list
+        cascade="all", order_by=Evidence.id, lazy="selectin", default_factory=list
     )
