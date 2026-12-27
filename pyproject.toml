@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "python-app-template"
+name = "strata-diem"
 version = "0.1.0"        # the single source of truth: `app.__version__` reads it back with importlib.metadata
-description = "Full-stack Python + React application template (FastAPI, CLI, strata-react)"
+description = "A personal calendar of what actually happened: where you were and what you did, backed by evidence"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-app = "app.cli:main"
+diem = "strata_diem.cli:main"
 
 [dependency-groups]
 dev = [
@@ -27,14 +27,14 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/app"]
+packages = ["src/strata_diem"]
 # The React build is gitignored but must ship in the wheel: `cd web && npm run build` before `uv build`.
-artifacts = ["src/app/server/static/**"]
+artifacts = ["src/strata_diem/server/static/**"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests/utils"]
-strata_env_prefix = "APP"                 # strata-python plugin: APP_HOME and APP_DATA point into a tmp dir for every test
-strata_tuning_vars = ["APP_GREETING", "APP_STYLE"]    # removed from the environment for every test
+strata_env_prefix = "DIEM"                 # strata-python plugin: APP_HOME and APP_DATA point into a tmp dir for every test
+strata_tuning_vars = ["DIEM_TIMEZONE"]
 testpaths = ["tests/unit"]
 addopts = "-ra --timeout=300 --strict-markers --strict-config --import-mode=importlib"   # importlib: tests/unit and tests/integration may share file names
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]       # TestClient noise from the installed starlette; remove when the dependency moves on
@@ -44,7 +44,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src/app"]
+source = ["src/strata_diem"]
 branch = true
 omit = ["*/__main__.py"]
 
@@ -74,5 +74,5 @@ pythonVersion = "3.13"
 typeCheckingMode = "strict"
 
 [tool.strata-db]
-file = "src/app/strata-db.toml"
+file = "src/strata_diem/strata-db.toml"
 

@@ -1,0 +1,59 @@
+"""The app's records, migrated by Alembic (`migrations/`, declared in `strata-db.toml`). See docs/data-model.md.
+
+  entries    one thing that happened, or is planned: a type, a time, a place, a title.
+  evidence   each thing that says so (a calendar event, a booking email, a photo, a stay from strata-places), with a
+             link and the clues it carries. An entry has many; its status is worked out from them (`diary.status`),
+             never stored, as "future" changes by itself. `(source, ref)` is unique, so an importer can run again.
+
+Portable types only, so the same code runs on the SQLite fallback and on the shared Postgres."""
+
+import datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, MetaData, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column, relationship
+from strata_python.db import NAMING_CONVENTION
+
+
+class Base(MappedAsDataclass, DeclarativeBase):  # written out: ty refuses a function's result as a base class
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class Evidence(Base):
+    __tablename__ = "evidence"
+    __table_args__ = (UniqueConstraint("source", "ref"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), index=True, init=False)
+    source: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(300))
+    created: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    ref: Mapped[str | None] = mapped_column(String(300), default=None)  # the source's own stable id
+    link: Mapped[str | None] = mapped_column(Text, default=None)
+    start_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    end_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    place: Mapped[str | None] = mapped_column(String(200), default=None)
+    lat: Mapped[float | None] = mapped_column(Float, default=None)
+    lon: Mapped[float | None] = mapped_column(Float, default=None)
+    people: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+
+
+class Entry(Base):
+    __tablename__ = "entries"
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012 - ids are never reused, so an old link never opens another entry
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(16))
+    start_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    place: Mapped[str | None] = mapped_column(String(200), default=None)
+    lat: Mapped[float | None] = mapped_column(Float, default=None)
+    lon: Mapped[float | None] = mapped_column(Float, default=None)
+    notes: Mapped[str | None] = mapped_column(Text, default=None)
+    confirmed_by_hand: Mapped[bool] = mapped_column(Boolean, default=False)
+    evidence: Mapped[list[Evidence]] = relationship(
+        cascade="all, delete-orphan", order_by=Evidence.id, lazy="selectin", default_factory=list
+    )

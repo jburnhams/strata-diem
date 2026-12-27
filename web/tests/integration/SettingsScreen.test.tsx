@@ -7,36 +7,31 @@ import { mock, server } from '../utils/server'
 describe('Settings', () => {
   it('starts the form from what the server holds and saves a change', async () => {
     const { user } = openApp('/settings')
-    const greeting = await screen.findByRole('textbox', { name: 'Default greeting' })
-    expect(greeting).toHaveValue('Hello')
-    expect(screen.getByRole('radio', { name: /^Excited/ })).toBeChecked()
-    await user.clear(greeting)
-    await user.type(greeting, 'Howdy')
-    await user.click(screen.getByRole('radio', { name: /^Calm/ }))
+    const zone = await screen.findByRole('textbox', { name: 'Time zone' })
+    expect(zone).toHaveValue('Europe/London')
+    await user.clear(zone)
+    await user.type(zone, 'Europe/Paris')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByText('Saved', { selector: '[role=status]' })).toBeInTheDocument()
-    expect(mock.settings).toEqual({ greeting: 'Howdy', style: 'calm' })
+    expect(mock.settings).toEqual({ timezone: 'Europe/Paris' })
   })
 
   it('says under the field what is wrong, saves nothing, and clears the message as it is fixed', async () => {
     const { user } = openApp('/settings')
-    const greeting = await screen.findByRole('textbox', { name: 'Default greeting' })
-    await user.clear(greeting)
+    const zone = await screen.findByRole('textbox', { name: 'Time zone' })
+    await user.clear(zone)
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    expect(greeting).toHaveAccessibleDescription(/Enter the word greetings start with/)
-    expect(greeting).toBeInvalid()
-    expect(mock.settings.greeting).toBe('Hello')
-    await user.type(greeting, 'H')
-    expect(greeting).not.toBeInvalid()
+    expect(zone).toHaveAccessibleDescription(/Enter a time zone/)
+    expect(mock.settings.timezone).toBe('Europe/London')
+    await user.type(zone, 'E')
+    expect(zone).not.toBeInvalid()
   })
 
   it('says why the server refused a change', async () => {
-    server.use(
-      http.put('*/api/settings', () => HttpResponse.json({ detail: 'greeting: must not be blank', payload: null }, { status: 400 })),
-    )
+    server.use(http.put('*/api/settings', () => HttpResponse.json({ detail: 'timezone: not a zone', payload: null }, { status: 400 })))
     const { user } = openApp('/settings')
     await user.click(await screen.findByRole('button', { name: 'Save settings' }))
-    expect(await screen.findByText(/greeting: must not be blank\.? The settings were not changed\./)).toBeInTheDocument()
+    expect(await screen.findByText(/timezone: not a zone\.? The settings were not changed\./)).toBeInTheDocument()
   })
 
   it('says what happened when saving fails', async () => {

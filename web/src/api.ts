@@ -1,50 +1,52 @@
-// The server's endpoints, typed from the server itself. `./app openapi` writes web/openapi.json from the
-// FastAPI routes, and `npm run api-types` (strata-react's strata-api-types) turns it into
-// api.generated.ts, which is committed and never edited: a route or model change on the Python side
-// shows up here as a type error, and CI fails a stale file on both sides (`app openapi --check`,
-// `npm run api-types:check`).
-//
-// Reads go through useLoad / useInfiniteLoad and writes through useAsyncAction; both call `api`, a
-// createTypedApi over the generated paths, so the path, its {params}, the query, the JSON body and the
-// answer are all checked. It puts the app's base before every path (the server gives every page a
-// relative <base> back to its root, so the app works behind a reverse proxy at /<prefix>/), and a
-// non-2xx answer throws HttpError with the server's own sentence (`detail`) as its `reason`.
-import { createTypedApi } from 'strata-react'
+// The server's endpoints, typed from the server itself: `./diem openapi` writes web/openapi.json and
+// `npm run api-types` turns it into api.generated.ts, so a route change shows up here as a type error.
+// Days and times arrive already in the configured time zone (`date`, `start`, `days`), so nothing here
+// converts an instant.
+import { createTypedApi, type Tone } from 'strata-react'
 import type { paths, Schema } from './api.generated'
 
-export type Settings = Schema<'AppSettings'>
-export type Style = Settings['style']
-export type Greeting = Schema<'Greeting'>
-export type Sent = Schema<'Sent'>
-export type SentPage = Schema<'Page_Sent_'>
+export type Entry = Schema<'EntryOut'>
+export type EntryIn = Schema<'EntryIn'>
+export type Evidence = Schema<'EvidenceOut'>
+export type EvidenceIn = Schema<'EvidenceIn'>
+export type Kind = Entry['kind']
+export type Source = Evidence['source']
+export type EntryStatus = Entry['status']
+export type Settings = Schema<'DiemSettings'>
+export type SystemStatus = Schema<'StrataDiemSystemInfo'>
 export type Folder = Schema<'Folder'>
-/** `GET /api/system`: strata-python's SystemInfo plus this app's own numbers (src/app/system.py AppNumbers),
- *  merged into one schema by `add_system`, so nothing here is written by hand. */
-export type SystemStatus = Schema<'PythonAppTemplateSystemInfo'>
 
 export const api = createTypedApi<paths>()
 
 /** The query keys the screens share, so a write can invalidate every read it changes. */
 export const keys = {
-  system: ['system'],
+  entries: ['entries'],
+  month: (month: string) => ['entries', 'month', month],
+  entry: (id: number) => ['entries', 'one', id],
   settings: ['settings'],
-  messages: ['messages'],
-  log: ['messages', 'log'],
+  system: ['system'],
 } as const
 
-/** The styles in the order the settings form offers them, each with what it does. */
-export const styles: { value: Style; label: string; example: string }[] = [
-  { value: 'excited', label: 'Excited', example: 'Hello, Ada!' },
-  { value: 'calm', label: 'Calm', example: 'Hello, Ada.' },
-]
+export const kinds: Record<Kind, string> = {
+  appointment: 'Appointment',
+  event: 'Event',
+  journey: 'Journey',
+  visit: 'Visit',
+  activity: 'Activity',
+  other: 'Other',
+}
 
-/** The server's own limits (src/app/greet.py), checked here too so a person sees the reason before
- *  sending. The server refuses with the same sentence, which reaches the field as the error's reason. */
-export const limits = { name: 120, greeting: 60 } as const
+export const sources: Record<Source, string> = {
+  google_calendar: 'Google Calendar',
+  gmail: 'Gmail',
+  places: 'Places',
+  photo: 'Photo',
+  other: 'Other',
+}
 
-/** What is wrong with a greeting's name or word, in the server's words, or undefined when it can be sent. */
-export function greetingProblem(field: 'name' | 'greeting', value: string): string | undefined {
-  const max = limits[field]
-  const length = value.trim().length
-  return length > max ? `Use at most ${max} characters for the ${field}; this is ${length}.` : undefined
+/** How each status is said and drawn: the calendar's tone and the lozenge's. */
+export const statuses: Record<EntryStatus, { word: string; tone: Tone; mark: 'solid' | 'dashed' | 'quiet' }> = {
+  confirmed: { word: 'Confirmed', tone: 'success', mark: 'solid' },
+  possible: { word: 'Possible', tone: 'warning', mark: 'dashed' },
+  future: { word: 'Future', tone: 'neutral', mark: 'quiet' },
 }

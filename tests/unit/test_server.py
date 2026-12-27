@@ -5,9 +5,9 @@ import uvicorn
 from fastapi.testclient import TestClient
 from strata_python.testing import assert_openapi_current
 
-from app import __version__
-from app.server import app as server_app
-from app.server.app import create_app
+from strata_diem import __version__
+from strata_diem.server import app as server_app
+from strata_diem.server.app import create_app
 
 OPENAPI = Path(__file__).parents[2] / "web" / "openapi.json"
 
@@ -21,7 +21,7 @@ def test_the_committed_schema_is_what_the_server_answers():
 def test_landing_page_and_built_static_index(tmp_path, monkeypatch: pytest.MonkeyPatch, db_env: str):
     monkeypatch.setattr(server_app, "STATIC", str(tmp_path / "no_static"))
     with TestClient(create_app()) as c:
-        assert "Say hello" in c.get("/").text
+        assert "<h1>Diem</h1>" in c.get("/").text
         assert c.get("/api/health").json()["ok"] is True
 
     static = tmp_path / "static"
@@ -32,60 +32,43 @@ def test_landing_page_and_built_static_index(tmp_path, monkeypatch: pytest.Monke
     with TestClient(create_app()) as c:
         assert c.get("/").text == '<base href="./"><h1>built react app</h1>'
         assert "console.log(1)" in c.get("/assets/main.js").text
-        assert '<base href="../">' in c.get("/log/2026").text  # one level down: one step back up
+        assert '<base href="../">' in c.get("/entries/1").text  # one level down: one step back up
         assert c.get("/api/nope").json() == {"detail": "no such endpoint"}
 
 
-def test_hello_send_and_clear(client: TestClient):
-    assert client.get("/api/hello").json() == {"name": "World", "greeting": "Hello", "message": "Hello, World!"}
-    assert client.get("/api/hello", params={"name": "Ada", "greeting": "Hi"}).json()["message"] == "Hi, Ada!"
-    refused = client.get("/api/hello", params={"name": "x" * 121})
-    assert refused.status_code == 400
-    assert refused.json() == {"detail": "Use at most 120 characters for the name; this is 121.", "payload": None}
+def test_entries_and_sources_over_http(client: TestClient):
+    assert client.get("/api/entries", params={"month": "2026-01"}).json() == []
+    made = client.post("/api/entries", json={"title": "Show", "date": "2026-01-05", "start": "19:30"}).json()
+    assert (made["status"], made["start"]) == ("possible", "19:30")
+    assert (
+        client.put(f"/api/entries/{made['id']}", json={"title": "Play", "date": "2026-01-05"}).json()["title"] == "Play"
+    )
+    assert (
+        client.put(f"/api/entries/{made['id']}/confirmation", json={"confirmed": True}).json()["status"] == "confirmed"
+    )
+    sources = client.post(f"/api/entries/{made['id']}/evidence", json={"source": "photo", "title": "Pier"}).json()
+    assert [v["source"] for v in sources["evidence"]] == ["photo"]
+    gone = client.delete(f"/api/entries/{made['id']}/evidence/{sources['evidence'][0]['id']}").json()
+    assert gone["evidence"] == []
+    assert client.get(f"/api/entries/{made['id']}").json()["title"] == "Play"
+    assert client.get("/api/entries", params={"month": "soon"}).status_code == 400
+    assert client.post("/api/entries", json={"title": "", "date": "2026-01-05"}).status_code == 422
+    assert client.delete(f"/api/entries/{made['id']}").json()["title"] == "Play"
+    missing = client.get(f"/api/entries/{made['id']}")
+    assert (missing.status_code, missing.json()["detail"]) == (404, f"There is no entry {made['id']}.")
 
-    assert client.get("/api/messages").json() == []
-    m = client.post("/api/messages", json={"name": "Ada", "greeting": "Hi"}).json()
-    assert (m["id"], m["message"]) == (1, "Hi, Ada!")
-    assert m["created"].endswith("Z") or m["created"].endswith("+00:00")
-    assert client.post("/api/messages", json={"name": "x" * 121}).status_code == 400
-    assert client.delete("/api/messages").json() == {"cleared": 1}
-    assert client.get("/api/messages").json() == []
 
-
-def test_paging_removing_and_the_system_page(client: TestClient):
-    for n in ("a", "b", "c"):
-        client.post("/api/messages", json={"name": n})
-    page = client.get("/api/messages/page", params={"limit": 2}).json()
-    assert [m["name"] for m in page["items"]] == ["c", "b"]
-    assert page["next"] == "2"
-    rest = client.get("/api/messages/page", params={"after": page["next"], "limit": 2}).json()
-    assert ([m["name"] for m in rest["items"]], rest["next"]) == (["a"], None)
-    assert client.get("/api/messages/page", params={"limit": 0}).status_code == 422
-    assert client.delete("/api/messages/2").json()["name"] == "b"
-    gone = client.delete("/api/messages/2")
-    assert (gone.status_code, gone.json()["detail"]) == (404, "There is no greeting 2.")
-
-    client.put("/api/settings", json={"greeting": "Hi"})
+def test_settings_system_and_server_main(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    client.post("/api/entries", json={"title": "Show", "date": "2026-01-05"})
+    assert client.get("/api/settings").json() == {"timezone": "Europe/London"}
+    assert client.put("/api/settings", json={"timezone": "Nowhere"}).status_code == 400
+    assert client.put("/api/settings", json={"timezone": "Europe/Paris"}).json() == {"timezone": "Europe/Paris"}
     s = client.get("/api/system").json()
-    assert s["version"] == __version__
-    assert s["greetings"] == 2
+    assert (s["version"], s["entries"]) == (__version__, 1)
     (home,) = s["folders"]
     assert s["home_bytes"] == (Path(home["path"]) / "settings.json").stat().st_size  # the test database is elsewhere
-    assert home["name"] == "home"
-    assert home["total_bytes"] >= home["free_bytes"] > 0
-
-
-def test_settings_roundtrip_with_choices_and_server_main(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    assert client.get("/api/settings").json() == {"greeting": "Hello", "style": "excited"}
-    assert client.put("/api/settings", json={"style": "loud"}).status_code == 400
-    assert client.put("/api/settings", json={"greeting": "Hey", "style": "calm"}).json() == {
-        "greeting": "Hey",
-        "style": "calm",
-    }
-    assert client.get("/api/hello", params={"name": "Ada"}).json()["message"] == "Hey, Ada."
-    assert client.put("/api/settings", json={}).json() == {"greeting": "Hey", "style": "calm"}
 
     runs: list[tuple[str, int, str]] = []
     monkeypatch.setattr(uvicorn, "run", lambda app, host, port, log_level: runs.append((host, port, log_level)))
-    server_app.main(["--host", "127.0.0.1", "--port", "8360"])
-    assert runs == [("127.0.0.1", 8360, "warning")]
+    server_app.main(["--host", "127.0.0.1", "--port", "8383"])
+    assert runs == [("127.0.0.1", 8383, "warning")]

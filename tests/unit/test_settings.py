@@ -1,25 +1,14 @@
-import os
-
 import pytest
 
-from app import settings
+from strata_diem import settings
 
 
-def test_defaults_and_environment_overrides(monkeypatch: pytest.MonkeyPatch):
-    assert settings.greeting() == "Hello"
-    assert settings.ending() == "!"
-    monkeypatch.setenv("APP_GREETING", "  Hi  ")
-    monkeypatch.setenv("APP_STYLE", "calm")
-    assert (settings.greeting(), settings.ending()) == ("Hi", ".")
-
-
-def test_save_and_reset_in_the_settings_file():
-    assert settings.SETTINGS.load() == {}
-    assert settings.SETTINGS.save({"greeting": "Welcome"}) == {"greeting": "Welcome"}
-    assert settings.greeting() == "Welcome"
-    assert os.path.isfile(os.path.join(settings.SETTINGS.home(), "settings.json"))
-    assert "greeting" not in settings.SETTINGS.save({"greeting": None})
-    assert settings.greeting() == "Hello"
-    with pytest.raises(ValueError, match="greeting"):
-        settings.SETTINGS.save({"greeting": "   "})
-    assert settings.SETTINGS.allowed("style") == settings.STYLES
+def test_the_time_zone_defaults_can_be_set_and_refuses_nonsense(monkeypatch: pytest.MonkeyPatch):
+    assert settings.timezone().key == "Europe/London"
+    settings.SETTINGS.save({"timezone": " Europe/Paris "})
+    assert settings.timezone().key == "Europe/Paris"
+    monkeypatch.setenv("DIEM_TIMEZONE", "Asia/Tokyo")
+    assert settings.timezone().key == "Asia/Tokyo"
+    for bad in ("Mars/Olympus", "../etc"):
+        with pytest.raises(ValueError, match="not a time zone"):
+            settings.SETTINGS.save({"timezone": bad})
