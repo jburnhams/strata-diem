@@ -1,42 +1,36 @@
 import { readFileSync } from 'node:fs'
 import { colorSchemeScript, format } from 'strata-react'
 import { describe, expect, it } from 'vite-plus/test'
-import { greetingProblem } from '../../src/api'
-import { initialMessages, makeMessages, systemNearlyFull, systemStatus } from '../../src/mocks/fixtures'
-import { messagePage } from '../../src/mocks/handlers'
-import { describeLatest, favouriteWord } from '../../src/screens/GreetingsScreen'
+import { isDay, isMonth, monthName, shiftMonth, timeRange, today } from '../../src/dates'
+import { initialEntries, systemNearlyFull, systemStatus, theatre } from '../../src/mocks/fixtures'
+import { byDay, describeMonth } from '../../src/screens/CalendarScreen'
+import { explain } from '../../src/screens/EntryScreen'
 import { describeDisk, homeDisk, ofSize } from '../../src/screens/SystemScreen'
 
-describe('api helpers', () => {
-  it("says what is wrong with a name or greeting that is too long, in the server's words, and nothing otherwise", () => {
-    expect(greetingProblem('name', 'Ada')).toBeUndefined()
-    expect(greetingProblem('name', `  ${'x'.repeat(120)}  `)).toBeUndefined()
-    expect(greetingProblem('name', 'x'.repeat(121))).toBe('Use at most 120 characters for the name; this is 121.')
-    expect(greetingProblem('greeting', 'g'.repeat(61))).toBe('Use at most 60 characters for the greeting; this is 61.')
+describe('dates', () => {
+  it('moves by months across years and knows a real day', () => {
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect([isMonth('2026-13'), isDay('2026-02-30'), isDay('2026-02-28'), isDay('soon')]).toEqual([false, false, true, false])
+    expect(today(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05')
+    expect([timeRange(null, null), timeRange('09:00', null), timeRange('09:00', '10:00')]).toEqual(['All day', '09:00', '09:00 to 10:00'])
+    expect(monthName('2026-11')).toBe('November 2026')
   })
 })
 
-describe('the Greetings finding and figures', () => {
-  it('counts greetings and people and names the latest', () => {
-    const two = [
-      { id: 2, name: 'Ada', greeting: 'Hi', message: 'Hi, Ada!', created: '2026-11-09T09:12:00Z' },
-      {
-        id: 1,
-        name: 'Ada',
-        greeting: 'Hello',
-        message: 'Hello, Ada!',
-        created: '2026-11-08T09:12:00Z',
-      },
-    ]
-    expect(describeLatest(two)).toBe(
-      `${format.count(2, 'greeting')} to ${format.count(1, 'person', 'people')}. The latest, “Hi, Ada!”, went out on ${format.dateTime('2026-11-09T09:12:00Z')}.`,
-    )
-    expect(describeLatest([])).toBe('No greetings have gone out yet. Send the first one below.')
+describe('the calendar', () => {
+  it('puts an entry on each of its days, marked by how sure it is, and says the month in a sentence', () => {
+    const days = byDay(initialEntries)
+    expect(days.get('2026-11-15')).toEqual([{ id: '3', text: 'Weekend on the coast', tone: 'dashed', state: 'possible' }])
+    expect(describeMonth(initialEntries)).toBe(`${format.count(4, 'entry', 'entries')}: 1 confirmed, 2 possible, 1 still to come.`)
+    expect(describeMonth([])).toBe('Nothing recorded this month.')
   })
 
-  it('finds the most used greeting word', () => {
-    expect(favouriteWord(initialMessages)).toEqual({ word: 'Hello', times: 4 })
-    expect(favouriteWord([])).toBeUndefined()
+  it('explains each status', () => {
+    expect(explain(theatre)).toMatch(/agrees with another source/)
+    expect(explain({ ...theatre, confirmed_by_hand: true })).toBe('You said it happened.')
+    expect(explain({ ...theatre, status: 'future' })).toBe('It has not started yet.')
+    expect(explain({ ...theatre, status: 'possible' })).toMatch(/may not have gone/)
   })
 })
 
@@ -51,7 +45,7 @@ describe('the System finding', () => {
     ).toBeUndefined()
     expect(ofSize(301.6e9, 512e9)).toBe(`${format.bytes(301.6e9, 'GB')} of ${format.bytes(512e9, 'GB')}`)
     expect(describeDisk(systemStatus)).toBe(`Everything is running. The data disk is 59% full, with ${format.bytes(210.4e9)} free.`)
-    expect(describeDisk(systemNearlyFull)).toMatch(/^The data disk is 96% full, .* Free space before greetings stop saving\.$/)
+    expect(describeDisk(systemNearlyFull)).toMatch(/^The data disk is 96% full, .* Free space before entries stop saving\.$/)
     const filling = {
       ...systemStatus,
       folders: [{ name: 'home', path: '/x', exists: true, total_bytes: 100, free_bytes: 15 }],
@@ -63,24 +57,6 @@ describe('the System finding', () => {
     const unread = { ...systemStatus, folders: [] }
     expect(describeDisk(unread)).toBe('Everything is running. The data disk could not be read.')
     expect(describeDisk(unread, false)).toBe('The server is not answering.')
-  })
-})
-
-describe('the mock server', () => {
-  it("pages the log after a cursor with the server's own next, as greet.page does", () => {
-    const log = makeMessages(5) // ids 5..1, newest first
-    const url = (q: string) => `http://x/api/messages/page?${q}`
-    expect(messagePage(url('limit=2'), log)).toEqual({
-      items: log.slice(0, 2),
-      next: '4',
-      total: null,
-    })
-    expect(messagePage(url('after=2&limit=2'), log)).toEqual({
-      items: log.slice(4),
-      next: null,
-      total: null,
-    })
-    expect(messagePage(url(''), log).items).toHaveLength(5)
   })
 })
 

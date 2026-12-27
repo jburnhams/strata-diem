@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-27
+
+**The template became Diem, a calendar of what happened.** Asked for: standard appointment fields without recurrence, status future, possible and confirmed, a source, link and type, several sources to confirm, and a frontend first.
+
+- `src/app/` renamed `src/strata_diem/`, launchers `diem`, `diem.cmd`, `deploy/diem.service`, port 8383.
+- `src/strata_diem/diary.py`, `models.py`, a new first migration: **new** entries and evidence; the greeting sample is removed.
+- `server/app.py`, `cli.py`, `settings.py` (time zone), `system.py`: the new routes and command.
+- `web/`: **new** calendar, entry and form screens with mocks, stories and tests; the greeting and log screens are removed. Needs strata-react's `MonthCalendar`.
+- `tests/`, `README.md`, `AGENTS.md`, `docs/` (**new** `data-model.md`): match.
+
 ## 2026-12-24: Python 3.13 or later
 
 - `requires-python`, `uv.lock` and the lint and type-check targets now say 3.13, the version CI and the deployments already run.

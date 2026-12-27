@@ -1,33 +1,70 @@
-// Sample data for the mock server (handlers.ts): the same records answer the unit and integration
-// tests, every Storybook story and the visual suite's screenshots, so a screen looks the same in
-// each. Dates are fixed, so screenshots do not change from day to day.
-import type { Sent, Settings, SystemStatus } from '../api'
+// Sample data for the mock server: the same records answer the tests, the stories and the screenshots.
+// Every name and place is made up. Dates are fixed, so screenshots do not change from day to day.
+import type { Entry, Evidence, Settings, SystemStatus } from '../api'
 
-export const defaultSettings: Settings = { greeting: 'Hello', style: 'excited' }
+export const defaultSettings: Settings = { timezone: 'Europe/London' }
 
-const people = ['Grace', 'Alan', 'Ada', 'Linus', 'Margaret', 'Edsger', 'Barbara', 'Ken', 'Frances', 'Dennis', 'Radia', 'Tim']
-const words = ['Hello', 'Hello', 'Welcome', 'Good morning', 'Hello', 'Hi']
+const evidence = (id: number, source: Evidence['source'], title: string, extra: Partial<Evidence> = {}): Evidence => ({
+  id,
+  source,
+  title,
+  link: null,
+  place: null,
+  lat: null,
+  lon: null,
+  people: [],
+  seen: null,
+  ...extra,
+})
 
-/** `n` greetings, newest first, one every 97 minutes back from 09:12 UTC on 9 November 2026: the shape `GET /api/messages` returns. */
-export function makeMessages(n: number): Sent[] {
-  const newest = Date.UTC(2026, 10, 9, 9, 12)
-  return Array.from({ length: n }, (_, i) => {
-    const id = n - i
-    const name = people[id % people.length]
-    const greeting = words[id % words.length]
-    return { id, name, greeting, message: `${greeting}, ${name}!`, created: new Date(newest - i * 97 * 60_000).toISOString() }
-  })
-}
+const entry = (id: number, date: string, title: string, extra: Partial<Entry>): Entry => ({
+  id,
+  title,
+  date,
+  days: [date],
+  kind: 'appointment',
+  status: 'possible',
+  confirmed_by_hand: false,
+  start: null,
+  end: null,
+  end_date: null,
+  place: null,
+  notes: null,
+  evidence: [],
+  ...extra,
+})
 
-/** What the server holds in the healthy state: eight greetings. */
-export const initialMessages = makeMessages(8)
+export const theatre = entry(1, '2026-11-06', 'The theatre', {
+  kind: 'event',
+  status: 'confirmed',
+  start: '19:30',
+  end: '22:00',
+  place: 'Harbour Playhouse',
+  evidence: [
+    evidence(1, 'google_calendar', 'Theatre with Grace'),
+    evidence(2, 'gmail', 'Your tickets for Friday', { link: 'https://mail.example.com/tickets' }),
+    evidence(3, 'places', 'Stay at Harbour Playhouse', { seen: '19:12 to 22:14', place: 'Harbour Playhouse' }),
+  ],
+})
 
-/** A long log, for paging: 75 greetings, so the Log screen needs four pages of 20. */
-export const longLog = makeMessages(75)
+/** What the server holds in the healthy state. */
+export const initialEntries: Entry[] = [
+  theatre,
+  entry(2, '2026-11-09', 'Dentist', { start: '09:00', evidence: [evidence(4, 'google_calendar', 'Dentist check-up')] }),
+  entry(3, '2026-11-14', 'Weekend on the coast', {
+    kind: 'journey',
+    days: ['2026-11-14', '2026-11-15'],
+    end_date: '2026-11-15',
+    evidence: [evidence(5, 'photo', 'Photo on the pier', { seen: '14:05', people: ['Ada'], lat: 51.5, lon: -0.1 })],
+  }),
+  entry(4, '2026-11-27', 'Concert', { kind: 'event', status: 'future', start: '20:00', place: 'Town Hall' }),
+]
 
 export const GB = 1e9
 
-const home = (total: number, free: number) => [{ name: 'home', path: '/home/ada/.app', exists: true, total_bytes: total, free_bytes: free }]
+const home = (total: number, free: number) => [
+  { name: 'home', path: '/home/ada/.diem', exists: true, total_bytes: total, free_bytes: free },
+]
 
 export const systemStatus: SystemStatus = {
   version: '0.1.0',
@@ -37,7 +74,7 @@ export const systemStatus: SystemStatus = {
   started_at: '2026-11-09T08:00:00Z',
   folders: home(512 * GB, 210.4 * GB),
   services: [],
-  greetings: initialMessages.length,
+  entries: initialEntries.length,
   home_bytes: 18_432,
 }
 

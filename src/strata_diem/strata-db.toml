@@ -1,0 +1,3 @@
+app = "diem"
+models = "strata_diem.models:Base"
+migrations = "migrations"
