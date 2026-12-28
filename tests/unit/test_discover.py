@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 from strata_python.clients import models as service
+from strata_python.http_server import ScriptedServer
 
 from strata_diem import cli, diary, discover, gmail, google, inbox, sources
 from strata_diem.models import MailRead
@@ -153,9 +154,9 @@ def test_the_service_answers_are_its_json(monkeypatch: pytest.MonkeyPatch):
     assert asked == ["claude-haiku-5-5-api"]
 
 
-def read(key: str, day: int, *events: dict[str, str]) -> MailRead:
+def read(key: str, day: int, *events: dict[str, str], sender: str = "box") -> MailRead:
     at = dt.datetime(2026, 2, day, tzinfo=dt.UTC)
-    return MailRead(key=key, kind="booking", at=at, fingerprint="f", subject=key, events=list(events))
+    return MailRead(key=key, kind="booking", at=at, fingerprint="f", subject=key, sender=sender, events=list(events))
 
 
 def test_mails_of_one_occasion_are_one_and_a_later_cancellation_wins():
@@ -163,6 +164,7 @@ def test_mails_of_one_occasion_are_one_and_a_later_cancellation_wins():
         read("confirmed", 1, event("The Glass Orchard", "2026-03-02", start="19:00")),
         read("reminder", 2, event("Glass Orchard performance", "2026-03-02", place="Harbour Arts")),
         read("table", 3, event("Dinner at Lantern", "2026-03-02", "agreed", "17:00")),
+        read("class", 3, event("Pottery class", "2026-03-02", start="19:00"), sender="kiln"),
         read("idea", 4, event("Kayaking", "2026-03-05", "proposed")),
         read("flight", 5, event("Flight to Oslo", "2026-03-07", start="08:00")),
         read("off", 6, event("Flight to Oslo", "2026-03-07", "cancelled")),
@@ -171,6 +173,7 @@ def test_mails_of_one_occasion_are_one_and_a_later_cancellation_wins():
     assert [(h.title, h.start, h.place) for h in found] == [
         ("The Glass Orchard", dt.time(19), "Harbour Arts"),
         ("Dinner at Lantern", dt.time(17), None),
+        ("Pottery class", dt.time(19), None),
     ]
 
 
@@ -200,3 +203,24 @@ def test_the_command_reads_then_imports(
     out = capsys.readouterr().out
     assert "2 bookings and arrangements" in out
     assert "entries proposed" in out
+
+
+def test_a_cancellation_is_read_whatever_else_its_subject_says(box: Box):
+    box.mails["a2"] = raw("Your booking is cancelled, refund issued", "The Glass Orchard, 2 March")
+    assert discover.booking(box, "a2") is not None  # pyright: ignore[reportArgumentType]
+
+
+def test_every_page_of_a_search_and_a_whole_thread(http_server: ScriptedServer, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(gmail, "API", f"{http_server.url}/gmail/messages")
+    monkeypatch.setattr(google, "access", lambda account: "token")
+    for body in (
+        {"messages": [{"id": "1", "threadId": "t"}], "nextPageToken": "p2"},
+        {"messages": [{"id": "2", "threadId": "t"}]},
+    ):
+        http_server.route("GET", "/gmail/messages", body, once=True)
+    http_server.route("GET", "/gmail/threads/t", {"messages": [{"id": "1"}]})
+    real = gmail.Gmail("main")
+    assert real.every("q", 10) == [("1", "t"), ("2", "t")]
+    http_server.route("GET", "/gmail/messages", {"messages": [{"id": "1", "threadId": "t"}], "nextPageToken": "p"})
+    assert real.every("q", 1) == [("1", "t")]
+    assert real.thread("t") == [{"id": "1"}]

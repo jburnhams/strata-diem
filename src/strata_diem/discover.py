@@ -21,7 +21,7 @@ from strata_diem.matching import GENERIC, words
 from strata_diem.models import MailRead
 
 log = logging.getLogger("strata_diem.discover")
-VERSION = "d1"  # bump after changing the searches, the prompt or the schema: everything is read again
+VERSION = "d2"  # bump after changing the searches, the prompt or the schema: everything is read again
 CHUNK = 40  # read, then saved: a long run loses little when it stops
 FOUND = 20000  # search results taken at most
 BOOKING_SEARCHES = (
@@ -37,6 +37,7 @@ REPLY_SEARCH = (
     '"are you free" "are you available" "i can do"}'
 )
 NOT_BOOKINGS = re.compile(r"(?i)deliver|dispatch|shipped|parcel|sign[- ]?in|log[- ]?in|password|verify your|refund")
+CALLED_OFF = re.compile(r"(?i)cancel|postpone|reschedul")  # read whatever else the subject says
 QUOTED = re.compile(r"(\n\s*>|\nOn [^\n]{5,200}wrote:|\n-+ ?(Original|Forwarded)|\nFrom: ).*", re.DOTALL)
 WHEN = re.compile(
     r"(?i)\b(mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b|\b\d{1,2}(st|nd|rd|th)\b|"
@@ -134,7 +135,7 @@ def booking(box: gmail.Gmail, ident: str) -> Unread | None:
     """One booking-like mail as the model is asked about it; None for a delivery, a sign-in link and the like."""
     raw = box.message(ident)
     m = gmail.read(raw)
-    if NOT_BOOKINGS.search(m["subject"]):
+    if NOT_BOOKINGS.search(m["subject"]) and not CALLED_OFF.search(m["subject"]):
         return None
     files = ", ".join(m["files"][:8])
     prompt = (
@@ -307,11 +308,11 @@ def telling(*values: str | None) -> set[str]:
     return {w for v in values for w in words(v) if w not in GENERIC}
 
 
-def _same(a: dict[str, str], b: dict[str, str]) -> bool:
-    """Two accounts of one day are one occasion when they start together or name the same thing."""
+def _same(a: dict[str, str], b: dict[str, str], one_sender: bool) -> bool:
+    """Two accounts of one day are one occasion when they name the same thing, or one sender gives both the same start."""
     if a.get("start") and b.get("start") and a["start"] != b["start"]:
         return False
-    if a.get("start") and a.get("start") == b.get("start"):
+    if one_sender and a.get("start") and a.get("start") == b.get("start"):
         return True
     return bool(telling(a["title"], a.get("place")) & telling(b["title"], b.get("place")))
 
@@ -321,7 +322,7 @@ def happenings(reads: Iterable[MailRead]) -> list[Happening]:
     found: list[tuple[MailRead, dict[str, str]]] = []
     for row in sorted(reads, key=lambda r: (r.at.replace(tzinfo=None), r.key)):
         for e in row.events:
-            same = [p for p in found if p[1]["date"] == e["date"] and _same(p[1], e)]
+            same = [p for p in found if p[1]["date"] == e["date"] and _same(p[1], e, p[0].sender == row.sender)]
             if e.get("status") == "cancelled":
                 found = [p for p in found if p not in same]
             elif e.get("status") in AGREED:
