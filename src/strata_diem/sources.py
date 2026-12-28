@@ -10,9 +10,9 @@ from typing import Any, cast
 from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table, Text, inspect, select
 from sqlalchemy.orm import Session
 
-from strata_diem import facts, google
+from strata_diem import discover, facts, google, settings
 from strata_diem.grouping import Sleep
-from strata_diem.models import GoogleCalendar
+from strata_diem.models import GoogleCalendar, MailRead
 
 SCHEMAS = ("location", "pim", "garmin", "gmail")
 MARGIN = datetime.timedelta(days=2)
@@ -135,6 +135,32 @@ def translated(db: Session) -> None:
         db.bind = db.get_bind().execution_options(schema_translate_map=dict.fromkeys(SCHEMAS))
 
 
+def _mailed(db: Session, r: Reading, lo: datetime.datetime, hi: datetime.datetime) -> None:
+    """Bookings and arrangements `discover.py` read out of mail, except those a calendar already has that day."""
+    zone = settings.timezone()
+    calendar: dict[datetime.date, set[str]] = {}
+    for f in r.found:
+        if f.kind == "calendar":
+            calendar.setdefault(f.start.astimezone(zone).date(), set()).update(discover.telling(f.title, f.place))
+    for h in discover.happenings(db.scalars(select(MailRead))):
+        start = datetime.datetime.combine(h.date, h.start or datetime.time(), zone).astimezone(datetime.UTC)
+        if not lo <= start < hi or calendar.get(h.date, set()) & discover.telling(h.title, h.place):
+            continue  # its mail is attached to the calendar's entry by `mail.py`
+        end = None
+        if h.end_date and h.end_date > h.date:
+            last = datetime.datetime.combine(h.end_date, h.end or datetime.time(), zone)
+            end = last.astimezone(datetime.UTC)
+        elif h.start and h.end and h.end > h.start:
+            end = datetime.datetime.combine(h.date, h.end, zone).astimezone(datetime.UTC)
+        said = {"from": h.sender, "why": f"{h.status}: {h.subject}"}
+        r.found.append(
+            Found(
+                "gmail", "booking", h.key, h.title, start, end, place=h.place, link=h.link, all_day=h.start is None,
+                details=said,
+            )
+        )  # fmt: skip
+
+
 def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
     """Everything that starts in `first`..`last`, with a margin so days can be cut properly at both ends."""
     translated(db)
@@ -222,6 +248,7 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
             r.found.append(
                 _event("google_calendar", ref, e.summary, start, end, bool(e.all_day), e.location, None, more)
             )
+    _mailed(db, r, lo, hi)  # after the calendars: what they have is theirs
     if has(daily):
         q = select(daily.c.json).where(
             daily.c.kind == "sleep", daily.c.date >= lo.date().isoformat(), daily.c.date <= hi.date().isoformat()

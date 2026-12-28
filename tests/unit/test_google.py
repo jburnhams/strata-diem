@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from strata_python.files import write_json_atomic
 from strata_python.http_server import ScriptedServer
 
-from strata_diem import cli, diary, google, inbox
+from strata_diem import cli, diary, gmail, google, inbox
 
 
 @pytest.fixture
@@ -130,7 +130,15 @@ def test_a_withdrawn_sign_in_says_so(signed_in: ScriptedServer, db_session: Sess
         google.sync(db_session, "work")
 
 
-def test_commands(signed_in: ScriptedServer, db_env: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+def test_commands(
+    signed_in: ScriptedServer,
+    db_env: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(gmail, "API", f"{signed_in.url}/gmail/messages")
+    signed_in.route("GET", "/gmail/messages", {})
     signed_in.route("GET", "/cal/users/me/calendarList", CALENDAR)
     signed_in.route("GET", path(), {"items": [], "nextSyncToken": "t"})
     assert cli.main(["sync"]) == 0

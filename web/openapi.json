@@ -16,13 +16,18 @@
    },
    "DiemSettings": {
     "properties": {
+     "mail_model": {
+      "title": "Mail Model",
+      "type": "string"
+     },
      "timezone": {
       "title": "Timezone",
       "type": "string"
      }
     },
     "required": [
-     "timezone"
+     "timezone",
+     "mail_model"
     ],
     "title": "DiemSettings",
     "type": "object"

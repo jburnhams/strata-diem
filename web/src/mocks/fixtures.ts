@@ -2,7 +2,7 @@
 // Every name and place is made up. Dates are fixed, so screenshots do not change from day to day.
 import type { Entry, Evidence, InboxItem, Settings, SystemStatus } from '../api'
 
-export const defaultSettings: Settings = { timezone: 'Europe/London' }
+export const defaultSettings: Settings = { timezone: 'Europe/London', mail_model: 'claude-haiku-5-5-api' }
 
 const evidence = (id: number, source: Evidence['source'], title: string, extra: Partial<Evidence> = {}): Evidence => ({
   id,

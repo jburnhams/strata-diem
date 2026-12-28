@@ -188,6 +188,8 @@ export interface components {
         };
         /** DiemSettings */
         DiemSettings: {
+            /** Mail Model */
+            mail_model: string;
             /** Timezone */
             timezone: string;
         };

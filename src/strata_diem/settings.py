@@ -1,6 +1,8 @@
 """User settings: one JSON file, `~/.diem/settings.json` (the folder moves with DIEM_HOME); DIEM_TIMEZONE overrides it.
 
   timezone   where a day is cut: which date an entry falls on, and what a typed time means.
+  mail_model strata-models model that reads booking mail and threads (`discover.py`); empty: the `text` role's own.
+             Haiku by eval mail-events (docs/mail.md).
 
 The file handling, precedence and the `GET`/`PUT /api/settings` routes are strata_python.settings; this module only
 declares the app's settings."""
@@ -19,7 +21,13 @@ def _zone(value: object) -> str:
     return name
 
 
-SETTINGS = Settings("diem", [Setting("timezone", default="Europe/London", normalise=_zone)])
+SETTINGS = Settings(
+    "diem",
+    [
+        Setting("timezone", default="Europe/London", normalise=_zone),
+        Setting("mail_model", default="claude-haiku-5-5-api", normalise=lambda v: str(v).strip()),
+    ],
+)
 
 
 def timezone() -> zoneinfo.ZoneInfo:
