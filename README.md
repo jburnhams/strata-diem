@@ -4,7 +4,7 @@ A personal calendar of what actually happened: where you were and what you did, 
 
 It records entries (no recurrence: this is about what happened) with any number of sources. An entry is **future**, **possible** or **confirmed**: confirmed needs a photo or location history agreeing with another source, or your own say-so. See [docs/data-model.md](docs/data-model.md).
 
-`diem import` (or the Inbox screen) reads location history, photos, calendars and sleep that other jobs have loaded into the same database, groups them and proposes entries for you to check. `diem mail` attaches the booking and ticket mail of each calendar entry ([docs/mail.md](docs/mail.md)).
+`diem import` (or the Inbox screen) reads location history, photos, calendars and sleep that other jobs have loaded into the same database, groups them and proposes entries for you to check. `diem mail` attaches the booking and ticket mail of each calendar entry, and `diem discover` proposes entries for bookings and arrangements no calendar has ([docs/mail.md](docs/mail.md)).
 
 ## Run
 

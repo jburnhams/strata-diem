@@ -48,6 +48,22 @@ class Gmail:
         found = google.answer(r, "a mail search").get("messages", [])
         return [(str(m["id"]), str(m["threadId"])) for m in found]
 
+    def every(self, q: str, most: int) -> list[tuple[str, str]]:
+        """`ids`, page after page."""
+        found: list[tuple[str, str]] = []
+        params = {"q": q, "maxResults": "500"}
+        while len(found) < most:
+            page = google.answer(self._get(API, params), "a mail search")
+            found += [(str(m["id"]), str(m["threadId"])) for m in page.get("messages", [])]
+            if "nextPageToken" not in page:
+                break
+            params = params | {"pageToken": str(page["nextPageToken"])}
+        return found[:most]
+
+    def thread(self, ident: str) -> list[dict[str, Any]]:
+        url = API.removesuffix("messages") + f"threads/{ident}"
+        return google.answer(self._get(url, {"format": "full"}), "a thread").get("messages", [])
+
     def message(self, ident: str) -> dict[str, Any]:
         return google.answer(self._get(f"{API}/{ident}", {"format": "full"}), "a message")
 

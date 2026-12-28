@@ -60,9 +60,12 @@ def test_entries_and_sources_over_http(client: TestClient):
 
 def test_settings_system_and_server_main(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     client.post("/api/entries", json={"title": "Show", "date": "2026-01-05"})
-    assert client.get("/api/settings").json() == {"timezone": "Europe/London"}
+    assert client.get("/api/settings").json() == {"timezone": "Europe/London", "mail_model": "claude-haiku-5-5-api"}
     assert client.put("/api/settings", json={"timezone": "Nowhere"}).status_code == 400
-    assert client.put("/api/settings", json={"timezone": "Europe/Paris"}).json() == {"timezone": "Europe/Paris"}
+    assert client.put("/api/settings", json={"timezone": "Europe/Paris"}).json() == {
+        "timezone": "Europe/Paris",
+        "mail_model": "claude-haiku-5-5-api",
+    }
     s = client.get("/api/system").json()
     assert (s["version"], s["entries"]) == (__version__, 1)
     (home,) = s["folders"]

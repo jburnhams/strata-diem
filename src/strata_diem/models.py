@@ -113,3 +113,18 @@ class GoogleEvent(Base):
     link: Mapped[str | None] = mapped_column(Text, default=None)
     cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
     raw: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)  # the whole event, as Google sent it
+
+
+class MailRead(Base):
+    """What a model made of one mail or thread (`discover.py`), so nothing is read twice."""
+
+    __tablename__ = "mail_reads"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)  # account, m or t, Gmail's id
+    kind: Mapped[str] = mapped_column(String(8))  # booking | reply
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    fingerprint: Mapped[str] = mapped_column(String(64))  # what was read, and with which rules
+    subject: Mapped[str] = mapped_column(String(300), default="")
+    sender: Mapped[str] = mapped_column(String(300), default="")
+    link: Mapped[str | None] = mapped_column(Text, default=None)
+    events: Mapped[list[dict[str, str]]] = mapped_column(JSON, default_factory=list)

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from strata_python import cli as shared
 
-from strata_diem import __version__, db, diary, google, inbox, mail, settings
+from strata_diem import __version__, db, diary, discover, google, inbox, mail, settings
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -73,6 +73,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                 failed = 1
         if args.then_import:
             today = datetime.datetime.now(settings.timezone()).date()
+            _discovered(discover.run(s, today - datetime.timedelta(14), today))
             span = inbox.Range(first=today - datetime.timedelta(30), last=today + datetime.timedelta(90))
             done = inbox.run(s, span)
             print(f"  {done.found} found ({done.new} new), {done.proposed} entries proposed")
@@ -91,6 +92,32 @@ def cmd_mail(args: argparse.Namespace) -> int:
     with db.session() as s:
         _mail(mail.run(s, args.since or inbox.first_day(s) or today, args.to or today + google.AHEAD, again=args.again))
     return 0
+
+
+def _discovered(r: discover.Discovered) -> None:
+    print(
+        f"  mail read: {r.read} of {r.candidates} candidates, {r.events} bookings and arrangements, {r.failed} failed"
+    )
+    for note in r.notes:
+        print(f"  could not read: {note}")
+
+
+def cmd_discover(args: argparse.Namespace) -> int:
+    """Read the mail, then import the days it spoke of."""
+    today = datetime.datetime.now(settings.timezone()).date()
+    with db.session() as s:
+        first = args.since or today - datetime.timedelta(365)
+        done = discover.run(
+            s, first, args.to or today, limit=args.limit, again=args.again,
+            progress=lambda r: print(f"  read {r.read} ({r.events} found)", flush=True),
+        )  # fmt: skip
+        _discovered(done)
+        if args.then_import:
+            # tickets are bought up to a year before
+            for span in inbox.years(first, today + datetime.timedelta(365)):
+                r = inbox.run(s, span)
+                print(f"  {span.first} to {span.last}: {r.proposed} entries proposed")
+    return 1 if done.notes else 0
 
 
 def cmd_import(args: argparse.Namespace) -> int:
@@ -131,6 +158,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     m.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: the last)")
     m.add_argument("--again", action="store_true", help="also where it has been looked for")
     m.set_defaults(fn=cmd_mail)
+    d = sub.add_parser("discover", help="find bookings and arrangements in your mail")
+    d.add_argument(
+        "--from", dest="since", type=datetime.date.fromisoformat, help="mail sent from (default: a year ago)"
+    )
+    d.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: today)")
+    d.add_argument("--limit", type=int, help="read at most this many")
+    d.add_argument("--again", action="store_true", help="also what has been read")
+    d.add_argument("--no-import", dest="then_import", action="store_false")
+    d.set_defaults(fn=cmd_discover)
     g = sub.add_parser("google", help="sign in to Google").add_subparsers(dest="google_cmd", required=True)
     login = g.add_parser("login", help="sign in, in two steps")
     login.add_argument("--account", default="main", help="your name for it (default: main)")

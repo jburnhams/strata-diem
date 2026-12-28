@@ -14,7 +14,14 @@ from strata_diem.diary import Source
 from strata_diem.models import Entry, Evidence, GoogleEvent
 
 MOST_DAYS = 366
-KINDS = {"stay": "visit", "journey": "journey", "activity": "activity", "calendar": "appointment", "photo": "other"}
+KINDS = {
+    "stay": "visit",
+    "journey": "journey",
+    "activity": "activity",
+    "calendar": "appointment",
+    "booking": "event",
+    "photo": "other",
+}
 
 
 class Range(ApiModel):
@@ -87,9 +94,9 @@ def _keep(db: Session, found: list[sources.Found], first: datetime.date, last: d
 
 def _describe(rows: list[Evidence]) -> tuple[str, str, str | None]:
     """A proposed entry's title, kind and place, from the most telling of its evidence."""
-    rank = {"calendar": 0, "activity": 1, "journey": 2, "stay": 3, "photo": 4}
+    rank = {"calendar": 0, "booking": 1, "activity": 2, "journey": 3, "stay": 4, "photo": 5}
     best = min(rows, key=lambda r: (rank[cast("str", r.kind)], r.start_at, r.id))
-    place = next((r.place for r in sorted(rows, key=lambda r: rank[cast("str", r.kind)] != 3) if r.place), None)
+    place = next((r.place for r in sorted(rows, key=lambda r: r.kind != "stay") if r.place), None)
     title = best.title
     if best.kind == "photo":
         title = "Photo" if len(rows) == 1 else f"{len(rows)} photos"

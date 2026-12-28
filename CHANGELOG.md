@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-28
 
+**Entries from mail the calendar never had.** Asked for: find bookings and personally made appointments in mail, erring on the side of proposing.
+
+- **new** `discover.py`: Gmail searches for bookings and threads you replied in; a model reads date, time, place and status; occasions are merged and cancellations honoured.
+- `gmail.py`: all pages of a search, and whole threads. `models.py`, **new** migration: `mail_reads`.
+- `sources.py`, `inbox.py`: what was read is a `gmail` source of kind `booking`, skipped where a calendar has it.
+- `cli.py`: **new** `diem discover`; `diem sync` reads the last fortnight. `settings.py`: **new** `mail_model` (Haiku, by eval).
+- `docs/mail.md`; **new** `tests/unit/test_discover.py`.
+
 **The whole calendar with everything it says, and the mail behind each entry.** Asked for: keep all the metadata, turn the whole history into entries, and find the booking and ticket mail of each, telling real bookings from adverts and including threads you replied in.
 
 - `google.py`, `sources.py`, **new** `facts.py`: the whole Google event is kept (`google_events.raw`); description, organiser, guests, your reply and links reach each source (`evidence.details`) and the entry page. The migration clears the sync tokens, so the next sync fetches every event again.
