@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
+from sqlalchemy.schema import CreateSchema
 from strata_python.clients import models as service
 
 from strata_diem import cli, diary, discover, gmail, google, inbox, sources
@@ -90,6 +91,13 @@ def box(monkeypatch: pytest.MonkeyPatch) -> Box:
 @pytest.fixture
 def db(db_session: Session) -> Session:
     sources.translated(db_session)
+    if db_session.get_bind().dialect.name == "postgresql":
+        for name in sources.SCHEMAS:
+            db_session.execute(CreateSchema(name, if_not_exists=True))
+    # other jobs' tables: there but empty
+    sources.theirs.drop_all(db_session.connection())
+    sources.theirs.create_all(db_session.connection())
+    db_session.commit()
     return db_session
 
 
@@ -169,20 +177,14 @@ def test_mails_of_one_occasion_are_one_and_a_later_cancellation_wins():
 def test_what_the_calendar_has_is_not_proposed_again(db: Session):
     db.add(read("c", 1, event("The Glass Orchard", "2026-03-02", start="19:00")))
     db.add(read("w", 2, event("Lantern weekend", "2026-03-14", end_date="2026-03-15")))
-    diary_row = {"title": "Glass Orchard", "date": "2026-03-02", "start": "19:00"}
     db.commit()
     reading = sources.read(db, SPAN.first, SPAN.last)
     assert [f.title for f in reading.found] == ["The Glass Orchard", "Lantern weekend"]
     assert reading.found[1].all_day
     assert reading.found[1].end == dt.datetime(2026, 3, 15, tzinfo=dt.UTC)
-    db.connection().exec_driver_sql(
-        "CREATE TABLE events (id INTEGER PRIMARY KEY, account TEXT, uid TEXT, recurrence_id TEXT, summary TEXT, "
-        "location TEXT, start_at TIMESTAMP, end_at TIMESTAMP, all_day BOOLEAN, status TEXT, description TEXT, "
-        "organizer TEXT, tz TEXT, categories TEXT)"
-    )
     db.execute(
         sources.events.insert().values(
-            id=1, account="a", uid="u", summary=diary_row["title"], start_at=dt.datetime(2026, 3, 2, 19), all_day=False
+            id=1, account="a", uid="u", summary="Glass Orchard", start_at=dt.datetime(2026, 3, 2, 19), all_day=False
         )
     )
     db.commit()

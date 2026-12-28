@@ -140,15 +140,8 @@ def _mailed(db: Session, r: Reading, lo: datetime.datetime, hi: datetime.datetim
     zone = settings.timezone()
     calendar: dict[datetime.date, set[str]] = {}
     for f in r.found:
-        calendar.setdefault(f.start.astimezone(zone).date(), set()).update(discover.telling(f.title, f.place))
-    q = select(events.c.summary, events.c.location, events.c.start_at).where(
-        events.c.start_at >= lo, events.c.start_at < hi
-    )
-    if inspect(db.connection()).has_table("events", schema=None if db.get_bind().dialect.name == "sqlite" else "pim"):
-        for e in db.execute(q):
-            calendar.setdefault(utc(e.start_at).astimezone(zone).date(), set()).update(
-                discover.telling(e.summary, e.location)
-            )
+        if f.kind == "calendar":
+            calendar.setdefault(f.start.astimezone(zone).date(), set()).update(discover.telling(f.title, f.place))
     for h in discover.happenings(db.scalars(select(MailRead))):
         start = datetime.datetime.combine(h.date, h.start or datetime.time(), zone).astimezone(datetime.UTC)
         if not lo <= start < hi or calendar.get(h.date, set()) & discover.telling(h.title, h.place):
@@ -200,7 +193,6 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
             r.missing.append(f"{t.schema}.{t.name}")
         return there
 
-    _mailed(db, r, lo, hi)
     if has(stays):
         q = select(stays).where(stays.c.start_at >= lo, stays.c.start_at < hi)
         for s in db.execute(q):
@@ -256,6 +248,7 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
             r.found.append(
                 _event("google_calendar", ref, e.summary, start, end, bool(e.all_day), e.location, None, more)
             )
+    _mailed(db, r, lo, hi)  # after the calendars: what they have is theirs
     if has(daily):
         q = select(daily.c.json).where(
             daily.c.kind == "sleep", daily.c.date >= lo.date().isoformat(), daily.c.date <= hi.date().isoformat()
