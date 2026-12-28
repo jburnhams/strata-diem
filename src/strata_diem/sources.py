@@ -1,4 +1,5 @@
-"""Read-only look at what other jobs have already loaded into the shared database: stays, journeys and photo positions
+"""What the import reads: this app's own live Google Calendar events (`google.py`), and, read-only, what other jobs have
+loaded into the shared database: stays, journeys and photo positions
 (schema `location`, strata-takeout), calendar events (schema `pim`, strata-takeout) and sleep (schema `garmin`,
 garmin-sync). Nothing here is ever written; a schema that is not there is reported, not silently skipped."""
 
@@ -9,6 +10,7 @@ from typing import Any, cast
 from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table, Text, inspect, select
 from sqlalchemy.orm import Session
 
+from strata_diem import google
 from strata_diem.grouping import Sleep
 
 SCHEMAS = ("location", "pim", "garmin")
@@ -98,6 +100,23 @@ def sleep_of(data: object) -> Sleep | None:
     return Sleep(at[0], at[1], datetime.timedelta(milliseconds=local - end))
 
 
+def _event(
+    source: str,
+    ref: str,
+    title: str,
+    start: datetime.datetime,
+    end: datetime.datetime | None,
+    all_day: bool,
+    location: str | None,
+    link: str | None,
+) -> Found:
+    if all_day and end:
+        # calendars end an all-day event at the next midnight; the last day it is on is the one before
+        end = max(start, end - datetime.timedelta(days=1))
+    place = (location or "")[:200] or None
+    return Found(source, "calendar", ref, title[:300], start, end, place=place, link=link, all_day=all_day)
+
+
 def _translated(db: Session) -> None:
     """SQLite (tests, a laptop) has no schemas: their tables sit beside the app's own."""
     if db.get_bind().dialect.name == "sqlite":
@@ -110,6 +129,21 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
     lo = datetime.datetime.combine(first, datetime.time(), datetime.UTC) - MARGIN
     hi = datetime.datetime.combine(last, datetime.time(), datetime.UTC) + datetime.timedelta(1) + MARGIN
     r = Reading()
+    once: set[str] = set()  # the same event often comes live, from several exports and from several calendars
+    for g in google.events(db, lo, hi):
+        ref = f"event:{g.uid}:{_key(g.first_at or g.start_at)}"[:300]
+        if ref in once or not (g.summary or g.cancelled):
+            continue
+        once.add(ref)
+        if g.cancelled:
+            continue  # claimed, so an older export cannot bring it back
+        r.found.append(
+            _event(
+                # Google made it from a booking email: the same evidence as that email, not a second calendar
+                "gmail" if g.event_type == "fromGmail" else "google_calendar",
+                ref, g.summary, utc(g.start_at), _opt(g.end_at), g.all_day, g.location, g.link,
+            )
+        )  # fmt: skip
     sqlite = db.get_bind().dialect.name == "sqlite"
     seen = inspect(db.connection())
 
@@ -156,25 +190,15 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
             )  # fmt: skip
     if has(events):
         q = select(events).where(events.c.start_at >= lo, events.c.start_at < hi).order_by(events.c.id)
-        once: set[str] = set()
         for e in db.execute(q):
             if (e.status or "").upper() == "CANCELLED" or not e.summary:
                 continue
-            # the same event often comes from several exports and calendars
             ref = f"event:{e.uid or e.summary}:{e.recurrence_id or _key(e.start_at)}"[:300]
             if ref in once:
                 continue
             once.add(ref)
-            end = _opt(e.end_at)
-            if e.all_day and end:
-                # calendars end an all-day event at the next midnight; the last day it is on is the one before
-                end = max(utc(e.start_at), end - datetime.timedelta(days=1))
-            r.found.append(
-                Found(
-                    "google_calendar", "calendar", ref, e.summary[:300], utc(e.start_at), end,
-                    place=(e.location or "")[:200] or None, all_day=bool(e.all_day),
-                )
-            )  # fmt: skip
+            start, end = utc(e.start_at), _opt(e.end_at)
+            r.found.append(_event("google_calendar", ref, e.summary, start, end, bool(e.all_day), e.location, None))
     if has(daily):
         q = select(daily.c.json).where(
             daily.c.kind == "sleep", daily.c.date >= lo.date().isoformat(), daily.c.date <= hi.date().isoformat()

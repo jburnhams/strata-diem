@@ -13,6 +13,7 @@ uv sync
 cd web && npm ci && npm run build && cd ..
 uv run diem serve                              # http://127.0.0.1:8383/
 uv run diem set timezone Europe/Dublin         # where a day is cut
+uv run diem sync                               # fetch Google Calendar changes and propose entries (docs/google.md)
 uv run diem import --from 2026-03-01 --to 2026-03-31   # propose entries from your data
 uv run diem entries --month 2026-03            # the month on the command line
 ```

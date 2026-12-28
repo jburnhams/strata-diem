@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from strata_python import cli as shared
 
-from strata_diem import __version__, db, diary, inbox, settings
+from strata_diem import __version__, db, diary, google, inbox, settings
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -38,6 +38,47 @@ def cmd_entries(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_login(args: argparse.Namespace) -> int:
+    try:
+        if args.finish:
+            google.finish_login(args.account, args.finish)
+            print(f"  signed in as {args.account}")
+        elif args.client:
+            print("  1. Open this and agree:\n")
+            print(f"  {google.start_login(args.account, args.client)}\n")
+            print("  2. The browser ends on a 127.0.0.1 page that will not load. Copy its whole address and run:")
+            print(f"     diem google login --account {args.account} --finish '<address>'")
+        else:
+            print("  give --client <the client JSON>, then --finish <address>")
+            return 2
+    except google.GoogleError as e:
+        print(f"  {e}")
+        return 1
+    return 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    """Fetch each signed-in account's calendar changes; with `--import`, then propose entries for them."""
+    failed = 0
+    if not google.accounts():
+        print("  no Google account is signed in (diem google login)")
+    with db.session() as s:
+        for account in google.accounts():
+            try:
+                r = google.sync(s, account)
+                print(f"  {account}: {r.changed} changes in {r.calendars} calendars")
+            except google.GoogleError as e:
+                s.rollback()
+                print(f"  {account}: {e}")
+                failed = 1
+        if args.then_import:
+            today = datetime.datetime.now(settings.timezone()).date()
+            span = inbox.Range(first=today - datetime.timedelta(30), last=today + datetime.timedelta(90))
+            done = inbox.run(s, span)
+            print(f"  {done.found} found ({done.new} new), {done.proposed} entries proposed")
+    return failed
+
+
 def cmd_import(args: argparse.Namespace) -> int:
     today = datetime.datetime.now(settings.timezone()).date()
     last = args.to or today
@@ -65,6 +106,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     i.add_argument("--from", dest="since", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: 30 days back)")
     i.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: today)")
     i.set_defaults(fn=cmd_import)
+    g = sub.add_parser("google", help="sign in to Google").add_subparsers(dest="google_cmd", required=True)
+    login = g.add_parser("login", help="sign in, in two steps")
+    login.add_argument("--account", default="main", help="your name for it (default: main)")
+    login.add_argument("--client", help="the Desktop app client JSON")
+    login.add_argument("--finish", metavar="ADDRESS", help="the address the browser ended on")
+    login.set_defaults(fn=cmd_login)
+    y = sub.add_parser("sync", help="fetch calendar changes, then propose entries from the last month to three ahead")
+    y.add_argument("--no-import", dest="then_import", action="store_false")
+    y.set_defaults(fn=cmd_fetch)
     shared.add_set(sub, settings.SETTINGS)
     shared.add_serve(sub, run_server, default_port=8383)
     shared.add_openapi(sub, create_app)

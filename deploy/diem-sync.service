@@ -1,0 +1,11 @@
+# Fetch calendar changes and propose entries. Run by diem-sync.timer; adjust the paths as in app.service, and give it
+# the same EnvironmentFile as the server so both use one database.
+[Unit]
+Description=strata-diem sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/path/to/checkout
+ExecStart=%h/.local/bin/uv run --locked --no-dev diem sync
+# EnvironmentFile=%h/.config/<name>/env
