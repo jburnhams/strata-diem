@@ -13,7 +13,7 @@ describe('Settings', () => {
     await user.type(zone, 'Europe/Paris')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByText('Saved', { selector: '[role=status]' })).toBeInTheDocument()
-    expect(mock.settings).toEqual({ timezone: 'Europe/Paris' })
+    expect(mock.settings).toEqual({ timezone: 'Europe/Paris', mail_model: 'claude-haiku-5-5-api' })
   })
 
   it('says under the field what is wrong, saves nothing, and clears the message as it is fixed', async () => {
