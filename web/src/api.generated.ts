@@ -288,6 +288,8 @@ export interface components {
         };
         /** EvidenceOut */
         EvidenceOut: {
+            /** Facts */
+            facts: components["schemas"]["Fact"][];
             /** Id */
             id: number;
             /** Lat */
@@ -309,6 +311,13 @@ export interface components {
             source: "google_calendar" | "gmail" | "places" | "photo" | "other";
             /** Title */
             title: string;
+        };
+        /** Fact */
+        Fact: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /**
          * Folder

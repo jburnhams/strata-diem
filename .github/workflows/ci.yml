@@ -50,6 +50,8 @@ jobs:
               uv run --locked strata-public-check . dist/*
               uv run --locked pytest tests/unit -n auto --cov --cov-report=term --cov-report=xml
               ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+              # the mail export keeps its embeddings in a vector column, which needs the extension
+              ls /usr/share/postgresql/*/extension/vector.control || (sudo apt-get update && sudo apt-get install -y "postgresql-$(ls /usr/lib/postgresql | sort -n | tail -1)-pgvector")
               uv run --locked pytest tests/unit --pg -q
               uv run --locked pytest tests/integration -n auto --durations=10
           - name: Web checks and tests

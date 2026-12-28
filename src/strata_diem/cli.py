@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from strata_python import cli as shared
 
-from strata_diem import __version__, db, diary, google, inbox, settings
+from strata_diem import __version__, db, diary, google, inbox, mail, settings
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -76,18 +76,37 @@ def cmd_fetch(args: argparse.Namespace) -> int:
             span = inbox.Range(first=today - datetime.timedelta(30), last=today + datetime.timedelta(90))
             done = inbox.run(s, span)
             print(f"  {done.found} found ({done.new} new), {done.proposed} entries proposed")
+            _mail(mail.run(s, span.first, span.last))
     return failed
+
+
+def _mail(r: mail.Matched) -> None:
+    print(f"  mail: searched for {r.looked} entries, {r.found} emails attached")
+    for note in r.notes:
+        print(f"  could not search {note}")
+
+
+def cmd_mail(args: argparse.Namespace) -> int:
+    today = datetime.datetime.now(settings.timezone()).date()
+    with db.session() as s:
+        _mail(mail.run(s, args.since or inbox.first_day(s) or today, args.to or today + google.AHEAD, again=args.again))
+    return 0
 
 
 def cmd_import(args: argparse.Namespace) -> int:
     today = datetime.datetime.now(settings.timezone()).date()
     last = args.to or today
-    span = inbox.Range(first=args.since or last - datetime.timedelta(30), last=last)
+    first = args.since or last - datetime.timedelta(30)
     with db.session() as s:
-        r = inbox.run(s, span)
-    print(f"  {span.first} to {span.last}: {r.found} found ({r.new} new), {r.proposed} entries proposed, "
-          f"{r.nights} nights of sleep")  # fmt: skip
-    for name in r.missing:
+        if args.all:
+            first, last = inbox.first_day(s) or first, args.to or today + google.AHEAD
+        missing: dict[str, None] = {}
+        for span in inbox.years(first, last):
+            r = inbox.run(s, span)
+            missing |= dict.fromkeys(r.missing)
+            print(f"  {span.first} to {span.last}: {r.found} found ({r.new} new), {r.proposed} entries proposed, "
+                  f"{r.nights} nights of sleep")  # fmt: skip
+    for name in missing:
         print(f"  not in this database: {name}")
     return 0
 
@@ -105,7 +124,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     i = sub.add_parser("import", help="read the sources and propose entries")
     i.add_argument("--from", dest="since", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: 30 days back)")
     i.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: today)")
+    i.add_argument("--all", action="store_true", help="from the first calendar event to the last")
     i.set_defaults(fn=cmd_import)
+    m = sub.add_parser("mail", help="find the booking and ticket mail of calendar entries")
+    m.add_argument("--from", dest="since", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: the first)")
+    m.add_argument("--to", type=datetime.date.fromisoformat, help="YYYY-MM-DD (default: the last)")
+    m.add_argument("--again", action="store_true", help="also where it has been looked for")
+    m.set_defaults(fn=cmd_mail)
     g = sub.add_parser("google", help="sign in to Google").add_subparsers(dest="google_cmd", required=True)
     login = g.add_parser("login", help="sign in, in two steps")
     login.add_argument("--account", default="main", help="your name for it (default: main)")

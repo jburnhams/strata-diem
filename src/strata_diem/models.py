@@ -8,6 +8,7 @@
 Portable types only, so the same code runs on the SQLite fallback and on the shared Postgres."""
 
 import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -53,6 +54,7 @@ class Evidence(Base):
     kind: Mapped[str | None] = mapped_column(String(16), default=None)  # set by the importer; None: typed by hand
     all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     ignored: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # you said: not this
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)  # everything else the source says
 
 
 class Entry(Base):
@@ -77,6 +79,7 @@ class Entry(Base):
     offset_minutes: Mapped[int | None] = mapped_column(
         Integer, default=None
     )  # local zone there, when not the setting's
+    mail_key: Mapped[str | None] = mapped_column(String(64), default=None)  # what mail was last looked for, `mail.py`
     evidence: Mapped[list[Evidence]] = relationship(
         cascade="all", order_by=Evidence.id, lazy="selectin", default_factory=list
     )
@@ -109,3 +112,4 @@ class GoogleEvent(Base):
     event_type: Mapped[str] = mapped_column(String(32), default="default")
     link: Mapped[str | None] = mapped_column(Text, default=None)
     cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+    raw: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)  # the whole event, as Google sent it

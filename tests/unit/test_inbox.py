@@ -21,7 +21,7 @@ def ms(t: dt.datetime) -> int:
 
 @pytest.fixture
 def db(db_session: Session) -> Session:
-    sources._translated(db_session)
+    sources.translated(db_session)
     if db_session.get_bind().dialect.name == "postgresql":
         from sqlalchemy.schema import CreateSchema
 

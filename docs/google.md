@@ -17,10 +17,11 @@ uv run diem google login --client client.json        # prints a link; --account 
 uv run diem google login --finish '<address>'        # the 127.0.0.1 address the browser ended on
 ```
 
-The Gmail read permission is asked for too, though nothing reads mail yet. The token is kept in `~/.diem/google/`,
+Gmail is read too, to find each entry's booking mail ([mail.md](mail.md)). The token is kept in `~/.diem/google/`,
 readable by you only; remove the file to sign out. Changing your Google password signs you out.
 
 ## Keeping up
 
-`diem sync` fetches the changes and proposes entries from 30 days back to 90 ahead. `deploy/diem-sync.timer` runs it
+`diem sync` fetches the changes, proposes entries from 30 days back to 90 ahead and looks for their mail.
+`diem import --all` then `diem mail` does the same for the whole history, once. `deploy/diem-sync.timer` runs it
 hourly. Give it the same environment as the server, so both use one database.

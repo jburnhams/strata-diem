@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-28
 
+**The whole calendar with everything it says, and the mail behind each entry.** Asked for: keep all the metadata, turn the whole history into entries, and find the booking and ticket mail of each, telling real bookings from adverts and including threads you replied in.
+
+- `google.py`, `sources.py`, **new** `facts.py`: the whole Google event is kept (`google_events.raw`); description, organiser, guests, your reply and links reach each source (`evidence.details`) and the entry page. The migration clears the sync tokens, so the next sync fetches every event again.
+- **new** `matching.py`, `mail.py`, `gmail.py`: each calendar entry is searched for in the loaded mail export (words and embeddings) and in Gmail itself; bookings, tickets and your own threads are attached, adverts are not.
+- `inbox.py`, `cli.py`: `diem import --all`, `diem mail`, and `diem sync` matches mail too.
+- `.github/workflows/ci.yml`: pgvector for the Postgres tests. `docs/mail.md` **new**; README, `docs/data-model.md`, `docs/google.md`.
+
 **Google Calendar is read live.** Asked for: use the Google APIs, so the calendar does not wait for an export.
 
 - **new** `google.py` (sign-in in two steps, incremental fetch of the calendars you own), two tables and a migration.

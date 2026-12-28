@@ -64,7 +64,7 @@ def accounts() -> list[str]:
     return sorted(n.removesuffix(".json") for n in os.listdir(_folder()) if n.endswith(".json"))
 
 
-def _json(r: Reply, doing: str) -> dict[str, Any]:
+def answer(r: Reply, doing: str) -> dict[str, Any]:
     if not r.ok:
         raise GoogleError(f"Google refused {doing} ({r.status or r.error}): {r.text()[:300]}")
     return cast("dict[str, Any]", r.json())
@@ -123,14 +123,14 @@ def finish_login(account: str, address: str) -> None:
             "redirect_uri": REDIRECT,
         },
     )
-    token = _json(r, "the sign-in").get("refresh_token")
+    token = answer(r, "the sign-in").get("refresh_token")
     if not token:
         raise GoogleError("Google gave no refresh token; start the sign-in again.")
     _save(_file(account), {"client": client, "refresh_token": token})
     os.remove(_file(account, "pending"))
 
 
-def _access(account: str) -> str:
+def access(account: str) -> str:
     kept = read_json(_file(account))
     if not kept:
         raise GoogleError(f"Not signed in as {account!r}: run `diem google login --account {account}`.")
@@ -146,10 +146,10 @@ def _access(account: str) -> str:
     )
     if r.status == 400 and "invalid_grant" in r.text():
         raise GoogleError(f"Google no longer accepts the sign-in for {account!r}: run `diem google login` again.")
-    return cast("str", _json(r, "a token")["access_token"])
+    return cast("str", answer(r, "a token")["access_token"])
 
 
-def _get(url: str, token: str, params: dict[str, str]) -> Reply:
+def get(url: str, token: str, params: dict[str, str]) -> Reply:
     return _http().get(url, params=params, headers={"Authorization": f"Bearer {token}"})
 
 
@@ -193,6 +193,7 @@ def _keep(db: Session, account: str, calendar: str, item: dict[str, Any]) -> Non
     row.event_type = str(item.get("eventType") or "default")[:32]
     row.link = str(item.get("htmlLink") or "")[:2000] or None
     row.cancelled = False
+    row.raw = item
 
 
 @dataclass
@@ -209,13 +210,13 @@ def _sync_calendar(db: Session, account: str, token: str, row: GoogleCalendar) -
         params["syncToken"] = row.sync_token
     changed = 0
     for _ in range(MOST_PAGES):
-        r = _get(url, token, params)
+        r = get(url, token, params)
         if r.status == 410 and row.sync_token:  # too old to continue from: start over
             db.execute(delete(GoogleEvent).where(GoogleEvent.account == account, GoogleEvent.calendar == row.calendar))
             db.flush()
             row.sync_token = None
             return _sync_calendar(db, account, token, row)
-        page = _json(r, f"the events of {row.name!r}")
+        page = answer(r, f"the events of {row.name!r}")
         for item in page.get("items", []):
             _keep(db, account, row.calendar, item)
             changed += 1
@@ -229,11 +230,11 @@ def _sync_calendar(db: Session, account: str, token: str, row: GoogleCalendar) -
 
 def sync(db: Session, account: str) -> Synced:
     """Fetch what changed in the calendars you own (not other people's that are shared with you)."""
-    token = _access(account)
+    token = access(account)
     listed: list[dict[str, Any]] = []
     params: dict[str, str] = {"minAccessRole": "owner"}
     while True:
-        page = _json(_get(f"{API}/users/me/calendarList", token, params), "your calendars")
+        page = answer(get(f"{API}/users/me/calendarList", token, params), "your calendars")
         listed += page.get("items", [])
         if "nextPageToken" not in page:
             break

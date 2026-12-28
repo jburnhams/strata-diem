@@ -379,6 +379,13 @@
    },
    "EvidenceOut": {
     "properties": {
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/Fact"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
      "id": {
       "title": "Id",
       "type": "integer"
@@ -470,9 +477,28 @@
      "lat",
      "lon",
      "people",
-     "seen"
+     "seen",
+     "facts"
     ],
     "title": "EvidenceOut",
+    "type": "object"
+   },
+   "Fact": {
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "value"
+    ],
+    "title": "Fact",
     "type": "object"
    },
    "Folder": {

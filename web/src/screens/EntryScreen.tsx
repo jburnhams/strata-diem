@@ -135,6 +135,16 @@ function Detail({ entry }: { entry: Entry }) {
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
+                  {v.facts.length > 0 && (
+                    <dl className="type-body-sm grid gap-1">
+                      {v.facts.map(f => (
+                        <div key={f.label}>
+                          <dt className="text-muted-foreground">{f.label}</dt>
+                          <dd className="whitespace-pre-wrap break-words">{f.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                 </div>
                 <RowAction label="Remove" subject={v.title} onClick={() => detach(v)} />
               </li>
