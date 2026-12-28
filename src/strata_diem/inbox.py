@@ -5,13 +5,13 @@ import datetime
 from typing import cast
 
 from pydantic import model_validator
-from sqlalchemy import or_, select
+from sqlalchemy import func, inspect, or_, select
 from sqlalchemy.orm import Session
 from strata_python.contracts import ApiModel
 
 from strata_diem import grouping, settings, sources
 from strata_diem.diary import Source
-from strata_diem.models import Entry, Evidence
+from strata_diem.models import Entry, Evidence, GoogleEvent
 
 MOST_DAYS = 366
 KINDS = {"stay": "visit", "journey": "journey", "activity": "activity", "calendar": "appointment", "photo": "other"}
@@ -55,7 +55,9 @@ def _keep(db: Session, found: list[sources.Found], first: datetime.date, last: d
     """Store what was found, and drop what an earlier run found that its source no longer says."""
     lo = datetime.datetime.combine(first, datetime.time(), datetime.UTC) - sources.MARGIN
     hi = datetime.datetime.combine(last, datetime.time(), datetime.UTC) + datetime.timedelta(1) + sources.MARGIN
-    imported = select(Evidence).where(Evidence.kind.is_not(None), Evidence.start_at >= lo, Evidence.start_at < hi)
+    imported = select(Evidence).where(
+        Evidence.kind.is_not(None), Evidence.kind != "email", Evidence.start_at >= lo, Evidence.start_at < hi
+    )  # matched mail is `mail.py`'s to keep
     old = {(e.source, e.ref): e for e in db.scalars(imported)}
     now = datetime.datetime.now(datetime.UTC)
     kept: list[Evidence] = []
@@ -69,6 +71,7 @@ def _keep(db: Session, found: list[sources.Found], first: datetime.date, last: d
             db.add(row)
         row.kind, row.title, row.start_at, row.end_at, row.all_day = f.kind, f.title, f.start, f.end, f.all_day
         row.place, row.lat, row.lon, row.link = f.place, f.lat, f.lon, f.link
+        row.people, row.details = f.people, f.details
         kept.append(row)
     for row in old.values():
         entry = db.get(Entry, row.entry_id) if row.entry_id else None
@@ -139,10 +142,35 @@ def _propose(db: Session, rows: list[Evidence], sleeps: list[grouping.Sleep], sp
         claimed.add(entry.id)
         made += 1
     for entry in mine.values():
-        if entry.id not in claimed and not any(not r.ignored for r in entry.evidence):
+        if entry.id not in claimed and not any(not r.ignored and r.kind != "email" for r in entry.evidence):
+            for r in [r for r in entry.evidence if r.kind == "email" and not r.ignored]:
+                entry.evidence.remove(r)  # found again for wherever its event went
+                db.delete(r)
             entry.evidence.clear()  # what was set aside stays in the inbox
             db.delete(entry)
     return made
+
+
+def first_day(db: Session) -> datetime.date | None:
+    """The day of the earliest calendar event, live or exported."""
+    sources.translated(db)
+    found = [db.scalar(select(func.min(GoogleEvent.start_at)).where(~GoogleEvent.cancelled))]
+    schema = None if db.get_bind().dialect.name == "sqlite" else "pim"
+    if inspect(db.connection()).has_table("events", schema=schema):
+        # a birthday or an empty date in an old export can claim any year
+        since = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
+        found.append(db.scalar(select(func.min(sources.events.c.start_at)).where(sources.events.c.start_at >= since)))
+    return min((sources.utc(t).date() for t in found if t), default=None)
+
+
+def years(first: datetime.date, last: datetime.date) -> list[Range]:
+    """`first`..`last` in pieces one import takes."""
+    out: list[Range] = []
+    while first <= last:
+        end = min(last, first + datetime.timedelta(MOST_DAYS - 1))
+        out.append(Range(first=first, last=end))
+        first = end + datetime.timedelta(1)
+    return out
 
 
 def run(db: Session, span: Range) -> Imported:
@@ -169,6 +197,7 @@ def listing(db: Session, month: str) -> list[InboxItem]:
     day = datetime.timedelta(1)
     q = select(Evidence, Entry).outerjoin(Entry, Evidence.entry_id == Entry.id).where(
         Evidence.kind.is_not(None),
+        Evidence.kind != "email",
         or_(Entry.day.between(first, after - day), Evidence.start_at.between(lo - day, hi + day)),
     )  # fmt: skip
     out: list[tuple[datetime.datetime, InboxItem]] = []

@@ -23,6 +23,7 @@
 | `link` | back to the original (http or https only) |
 | `title` | what it shows |
 | `start_at`, `end_at`, `place`, `lat`, `lon`, `people` | the clues it carries, as the source has them |
+| `details` | the rest: description, guests, links; for mail, sender and why it matched |
 
 ## Status
 
@@ -56,8 +57,7 @@ The database user needs `USAGE` on schemas `location`, `pim` and `garmin` and `S
 ## Open questions
 
 - What should approve an entry without you looking: which combinations of sources, and how sure?
-- Gmail: a booking email's own date is when it was sent, not when you went, so the event date has to be read out of it
-  (a model's job). Not imported yet.
+- Mail is matched to calendar entries only ([mail.md](mail.md)). A booking with no calendar event makes no entry yet.
 - Recurring calendar events give only their first date.
 - People on a photo (Google Takeout names them; strata-models has faces) are not read yet.
 - Entries with no watch and no location abroad use the `timezone` setting.

@@ -98,6 +98,7 @@ export const handlers = [
       lon: null,
       people: [],
       seen: null,
+      facts: [],
     })
     return HttpResponse.json(e)
   }),

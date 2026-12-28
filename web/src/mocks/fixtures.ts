@@ -14,6 +14,7 @@ const evidence = (id: number, source: Evidence['source'], title: string, extra: 
   lon: null,
   people: [],
   seen: null,
+  facts: [],
   ...extra,
 })
 
@@ -44,7 +45,11 @@ export const theatre = entry(1, '2026-11-06', 'The theatre', {
   evidence: [
     evidence(1, 'google_calendar', 'Theatre with Grace'),
     evidence(2, 'gmail', 'Your tickets for Friday', { link: 'https://mail.example.com/tickets' }),
-    evidence(3, 'places', 'Stay at Harbour Playhouse', { seen: '19:12 to 22:14', place: 'Harbour Playhouse' }),
+    evidence(3, 'places', 'Stay at Harbour Playhouse', {
+      seen: '19:12 to 22:14',
+      place: 'Harbour Playhouse',
+      facts: [{ label: 'Matched on', value: 'title words, the date' }],
+    }),
   ],
 })
 

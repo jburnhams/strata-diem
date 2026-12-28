@@ -10,10 +10,11 @@ from typing import Any, cast
 from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table, Text, inspect, select
 from sqlalchemy.orm import Session
 
-from strata_diem import google
+from strata_diem import facts, google
 from strata_diem.grouping import Sleep
+from strata_diem.models import GoogleCalendar
 
-SCHEMAS = ("location", "pim", "garmin")
+SCHEMAS = ("location", "pim", "garmin", "gmail")
 MARGIN = datetime.timedelta(days=2)
 PHOTOS = ("google-photos", "iphone-photos")
 
@@ -40,7 +41,12 @@ events = Table(
     "events", theirs, Column("id", Integer, primary_key=True), Column("account", String(32)),
     Column("uid", Text), Column("recurrence_id", Text), Column("summary", Text), Column("location", Text),
     Column("start_at", DateTime(timezone=True)), Column("end_at", DateTime(timezone=True)), Column("all_day", Boolean),
-    Column("status", String(32)), schema="pim",
+    Column("status", String(32)), Column("description", Text), Column("organizer", Text), Column("tz", String(64)),
+    Column("categories", Text), schema="pim",
+)  # fmt: skip
+attendees = Table(
+    "event_attendees", theirs, Column("id", Integer, primary_key=True), Column("event_id", Integer),
+    Column("address", Text), Column("name", Text), Column("response", String(32)), schema="pim",
 )  # fmt: skip
 daily = Table(
     "daily", theirs, Column("kind", Text, primary_key=True), Column("date", Text, primary_key=True),
@@ -63,6 +69,8 @@ class Found:
     lon: float | None = None
     link: str | None = None
     all_day: bool = False
+    people: list[str] | None = None
+    details: dict[str, Any] | None = None
 
 
 @dataclass
@@ -109,15 +117,19 @@ def _event(
     all_day: bool,
     location: str | None,
     link: str | None,
+    details: dict[str, Any],
 ) -> Found:
     if all_day and end:
         # calendars end an all-day event at the next midnight; the last day it is on is the one before
         end = max(start, end - datetime.timedelta(days=1))
     place = (location or "")[:200] or None
-    return Found(source, "calendar", ref, title[:300], start, end, place=place, link=link, all_day=all_day)
+    return Found(
+        source, "calendar", ref, title[:300], start, end, place=place, link=link, all_day=all_day,
+        people=facts.people(details), details=details,
+    )  # fmt: skip
 
 
-def _translated(db: Session) -> None:
+def translated(db: Session) -> None:
     """SQLite (tests, a laptop) has no schemas: their tables sit beside the app's own."""
     if db.get_bind().dialect.name == "sqlite":
         db.bind = db.get_bind().execution_options(schema_translate_map=dict.fromkeys(SCHEMAS))
@@ -125,10 +137,11 @@ def _translated(db: Session) -> None:
 
 def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
     """Everything that starts in `first`..`last`, with a margin so days can be cut properly at both ends."""
-    _translated(db)
+    translated(db)
     lo = datetime.datetime.combine(first, datetime.time(), datetime.UTC) - MARGIN
     hi = datetime.datetime.combine(last, datetime.time(), datetime.UTC) + datetime.timedelta(1) + MARGIN
     r = Reading()
+    named = {(c.account, c.calendar): c.name for c in db.scalars(select(GoogleCalendar))}
     once: set[str] = set()  # the same event often comes live, from several exports and from several calendars
     for g in google.events(db, lo, hi):
         ref = f"event:{g.uid}:{_key(g.first_at or g.start_at)}"[:300]
@@ -142,6 +155,7 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
                 # Google made it from a booking email: the same evidence as that email, not a second calendar
                 "gmail" if g.event_type == "fromGmail" else "google_calendar",
                 ref, g.summary, utc(g.start_at), _opt(g.end_at), g.all_day, g.location, g.link,
+                facts.from_google(g.raw, named.get((g.account, g.calendar))),
             )
         )  # fmt: skip
     sqlite = db.get_bind().dialect.name == "sqlite"
@@ -189,6 +203,12 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
                 )
             )  # fmt: skip
     if has(events):
+        guests: dict[int, list[dict[str, str]]] = {}
+        if has(attendees):
+            a = select(attendees).join(events, events.c.id == attendees.c.event_id)
+            for g in db.execute(a.where(events.c.start_at >= lo, events.c.start_at < hi).order_by(attendees.c.id)):
+                who = {"name": g.name, "email": g.address, "response": g.response}
+                guests.setdefault(g.event_id, []).append({k: str(v) for k, v in who.items() if v})
         q = select(events).where(events.c.start_at >= lo, events.c.start_at < hi).order_by(events.c.id)
         for e in db.execute(q):
             if (e.status or "").upper() == "CANCELLED" or not e.summary:
@@ -198,7 +218,10 @@ def read(db: Session, first: datetime.date, last: datetime.date) -> Reading:
                 continue
             once.add(ref)
             start, end = utc(e.start_at), _opt(e.end_at)
-            r.found.append(_event("google_calendar", ref, e.summary, start, end, bool(e.all_day), e.location, None))
+            more = facts.from_export(e.description, e.organizer, e.status, e.tz, e.categories, guests.get(e.id))
+            r.found.append(
+                _event("google_calendar", ref, e.summary, start, end, bool(e.all_day), e.location, None, more)
+            )
     if has(daily):
         q = select(daily.c.json).where(
             daily.c.kind == "sleep", daily.c.date >= lo.date().isoformat(), daily.c.date <= hi.date().isoformat()

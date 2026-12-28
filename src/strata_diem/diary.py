@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from strata_python.contracts import ApiModel
 
-from strata_diem import settings
+from strata_diem import facts, settings
 from strata_diem.models import Entry, Evidence
 
 Kind = Literal["appointment", "event", "journey", "visit", "activity", "other"]
@@ -53,6 +53,11 @@ class EvidenceIn(ApiModel):
     end_at: datetime.datetime | None = None
 
 
+class Fact(ApiModel):
+    label: str
+    value: str
+
+
 class EvidenceOut(ApiModel):
     id: int
     source: Source
@@ -62,7 +67,8 @@ class EvidenceOut(ApiModel):
     lat: float | None
     lon: float | None
     people: list[str]
-    seen: str | None  # "19:05" or "19:05 to 22:40" in the configured zone
+    seen: str | None  # "19:05" or "19:05 to 22:40" in the configured zone; a matched email: the day it was sent
+    facts: list[Fact]  # everything else the source says
 
 
 class EntryIn(ApiModel):
@@ -111,6 +117,9 @@ def _zone(row: Entry) -> datetime.tzinfo:
 
 
 def _seen(e: Evidence, zone: datetime.tzinfo) -> str | None:
+    if e.kind == "email" and e.start_at:
+        t = _utc(e.start_at).astimezone(zone)
+        return f"sent {t.day} {t:%b %Y}"
     times = [_utc(t).astimezone(zone).strftime("%H:%M") for t in (e.start_at, e.end_at) if t]
     return " to ".join(times) or None
 
@@ -162,6 +171,7 @@ def out(row: Entry, now: datetime.datetime | None = None) -> EntryOut:
                 lon=e.lon,
                 people=e.people or [],
                 seen=_seen(e, zone),
+                facts=[Fact(label=k, value=v) for k, v in facts.listed(e.details)],
             )
             for e in row.evidence
             if not e.ignored
