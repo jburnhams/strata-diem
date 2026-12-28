@@ -172,8 +172,8 @@ def test_mails_of_one_occasion_are_one_and_a_later_cancellation_wins():
     found = discover.happenings(reads)
     assert [(h.title, h.start, h.place) for h in found] == [
         ("The Glass Orchard", dt.time(19), "Harbour Arts"),
-        ("Dinner at Lantern", dt.time(17), None),
         ("Pottery class", dt.time(19), None),
+        ("Dinner at Lantern", dt.time(17), None),
     ]
 
 
