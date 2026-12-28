@@ -80,3 +80,32 @@ class Entry(Base):
     evidence: Mapped[list[Evidence]] = relationship(
         cascade="all", order_by=Evidence.id, lazy="selectin", default_factory=list
     )
+
+
+class GoogleCalendar(Base):
+    """A calendar read live, and where its next fetch carries on from."""
+
+    __tablename__ = "google_calendars"
+
+    account: Mapped[str] = mapped_column(String(32), primary_key=True)
+    calendar: Mapped[str] = mapped_column(String(300), primary_key=True)
+    name: Mapped[str] = mapped_column(String(300), default="")
+    sync_token: Mapped[str | None] = mapped_column(Text, default=None)
+
+
+class GoogleEvent(Base):
+    __tablename__ = "google_events"
+
+    account: Mapped[str] = mapped_column(String(32), primary_key=True)
+    calendar: Mapped[str] = mapped_column(String(300), primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(300), primary_key=True)
+    uid: Mapped[str] = mapped_column(String(300))
+    start_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    first_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    end_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    summary: Mapped[str] = mapped_column(String(300), default="")
+    location: Mapped[str | None] = mapped_column(String(200), default=None)
+    event_type: Mapped[str] = mapped_column(String(32), default="default")
+    link: Mapped[str | None] = mapped_column(Text, default=None)
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)

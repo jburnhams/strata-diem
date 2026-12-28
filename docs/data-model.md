@@ -37,7 +37,8 @@ Worked out on each read, not stored (`diary.status`):
 
 `diem import --from 2026-03-01 --to 2026-03-31` (or "Read this month" on the Inbox screen) runs `inbox.run`:
 
-1. **Read** (`sources.py`, read-only, same database): stays and journeys (`location.stays`, `location.journeys`),
+1. **Read** (`sources.py`): this app's live Google Calendar events ([google.md](google.md)), then, read-only, the
+   same database's stays and journeys (`location.stays`, `location.journeys`),
    positioned photos (`location.points`, doubtful ones left out), calendar events (`pim.events`) and nights of sleep
    (`garmin.daily`). A table that is not there is named in the result.
 2. **Keep** each as evidence, keyed by `(source, ref)`. What a source no longer says is dropped unless you touched it.

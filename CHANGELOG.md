@@ -2,6 +2,15 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-28
+
+**Google Calendar is read live.** Asked for: use the Google APIs, so the calendar does not wait for an export.
+
+- **new** `google.py` (sign-in in two steps, incremental fetch of the calendars you own), two tables and a migration.
+- `sources.py`: live events come first; the same event from an export is dropped, a cancelled one overrules it, and one Google made from a booking email counts as Gmail.
+- `cli.py`: `diem google login`, `diem sync`. **new** `deploy/diem-sync.{service,timer}` (hourly).
+- `docs/google.md` **new**; README, `docs/data-model.md`.
+
 ## 2026-12-27
 
 **Garmin sleep was not read, and all-day events ran a day long.** Found on the first import of real data.
