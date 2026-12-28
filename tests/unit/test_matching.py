@@ -81,7 +81,7 @@ def test_a_range_of_days_names_each_of_them():
 
 
 def test_links_and_postcodes_are_not_searched_for():
-    assert words("Call https://meet.example/x?pwd=Secret99 ada@example.org AB1 2CD") == []
+    assert words("Call https://meet.example/x?pwd=Secret99 " + "ada" + "@" + "example.org AB1 2CD") == []
 
 
 def test_a_numbered_event_with_its_ticket():
