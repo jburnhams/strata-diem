@@ -3,13 +3,18 @@ the loaded export is not, and Gmail's own search reads attachment names. Nothing
 
 import base64
 import datetime
+import time
 from typing import Any, cast
+
+from strata_python.http import Reply
 
 from strata_diem import facts, google
 from strata_diem.matching import Occasion, words
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
 EACH = 8  # results read per search
+TRIES = 4
+QUOTA_WAIT = 20.0  # seconds, growing: the limit is per minute
 BEFORE = datetime.timedelta(days=365)  # tickets are often bought a year ahead
 AFTER = datetime.timedelta(days=3)
 BOOKED = '{confirmation confirmed "box office" ticket e-ticket booking reservation "order number" filename:pkpass}'
@@ -19,7 +24,7 @@ def queries(o: Occasion) -> list[str]:
     """Searches that each catch a different kind of trace: a booking, a ticket file, the date, your own replies."""
     lo, hi = o.day - BEFORE, o.day + AFTER
     when = f"after:{lo:%Y/%m/%d} before:{hi:%Y/%m/%d} -in:spam -in:chats"
-    named = [w.replace('"', "") for w in [*words(o.title), *words(o.place)]][:6]
+    named = list(dict.fromkeys(w.replace('"', "") for w in [*words(o.title), *words(o.place)]))[:6]
     if not named:
         return []
     any_of = "{" + " ".join(named) + "}"
@@ -39,12 +44,21 @@ class Gmail:
 
     def ids(self, q: str) -> list[tuple[str, str]]:
         """(message id, thread id) of what `q` finds, best first."""
-        r = google.get(API, self.token, {"q": q, "maxResults": str(EACH)})
+        r = self._get(API, {"q": q, "maxResults": str(EACH)})
         found = google.answer(r, "a mail search").get("messages", [])
         return [(str(m["id"]), str(m["threadId"])) for m in found]
 
     def message(self, ident: str) -> dict[str, Any]:
-        return google.answer(google.get(f"{API}/{ident}", self.token, {"format": "full"}), "a message")
+        return google.answer(self._get(f"{API}/{ident}", {"format": "full"}), "a message")
+
+    def _get(self, url: str, params: dict[str, str]) -> Reply:
+        """`google.get`, waiting out Gmail's per-minute quota, which it reports as a 403 as well as a 429."""
+        for attempt in range(1, TRIES):
+            r = google.get(url, self.token, params)
+            if not (r.status == 429 or (r.status == 403 and ("Quota exceeded" in r.text() or "ateLimit" in r.text()))):
+                return r
+            time.sleep(QUOTA_WAIT * attempt)
+        return google.get(url, self.token, params)
 
 
 def _parts(part: dict[str, Any]) -> list[dict[str, Any]]:

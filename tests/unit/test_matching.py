@@ -56,3 +56,47 @@ def test_a_thread_you_replied_in_is_an_arrangement():
 
 def test_a_date_alone_is_anybodys():
     assert judge(PLAY, Mail("Your booking", "rail.example", "Travel on 12 March"), 0.5) is None
+
+
+def test_a_word_many_places_share_names_nothing():
+    visit = Occasion("Civic Theatre", dt.date(2026, 3, 12))
+    other = Mail("Your e-tickets", "Studio Theatre <box.example>", "Studio Theatre", ("e-ticket.pdf",))
+    assert judge(visit, other, 0.7) is None
+
+
+def test_a_venue_alone_needs_its_date():
+    visit = Occasion("Civic Theatre", dt.date(2026, 3, 12))
+    booked = Mail("Your tickets", "Civic Theatre <box.example>", "Thank you for your booking")
+    assert judge(visit, booked) is None
+    assert judge(visit, Mail("Your tickets", "Civic Theatre <box.example>", "For 12 March"))
+
+
+def test_stopwords_of_a_title_are_not_searched_for():
+    assert words("Are you out on Thu?") == []
+
+
+def test_a_range_of_days_names_each_of_them():
+    for written in ("12-13th march", "11th & 12th march", "11 to 12 march"):
+        assert dates(PLAY.day).search(written), written
+
+
+def test_links_and_postcodes_are_not_searched_for():
+    assert words("Call https://meet.example/x?pwd=Secret99 ada@example.org AB1 2CD") == []
+
+
+def test_a_numbered_event_with_its_ticket():
+    race = Occasion("Harbour 50", dt.date(2026, 3, 12))
+    sent = Mail("Here are your tickets", "Harbour 50 <notify.example>", "", ("ticket.pdf",))
+    assert judge(race, sent, 0.6)
+
+
+def test_a_shared_place_name_and_a_date_are_not_enough():
+    clinic = Occasion("Appointment with Ada", dt.date(2026, 3, 12), "Harbour Clinic London")
+    other = Mail("Re: your funds", "bank.example", "Harbour side, London. 12 March.", replied=True)
+    assert judge(clinic, other) is None
+
+
+def test_the_places_own_booking_system_on_the_day():
+    clinic = Occasion("Appointment with Ada", dt.date(2026, 3, 12), "Harbour Clinic London")
+    sent = Mail("Appointment confirmed for 12 March", "Harbour Clinic <no-reply.example>", "See you then.")
+    assert judge(clinic, sent, 0.6)

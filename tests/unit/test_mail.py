@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 from strata_python.clients import models as service
+from strata_python.http import Reply
 
 from strata_diem import cli, diary, gmail, google, inbox, mail, sources
 from strata_diem.matching import Occasion
@@ -218,3 +219,13 @@ def test_the_commands(db: Session, capsys: pytest.CaptureFixture[str]):
     assert cli.main(["import", "--all", "--to", "2026-03-07"]) == 0
     assert cli.main(["mail"]) == 0
     assert "searched for" in capsys.readouterr().out
+
+
+def test_gmail_waits_out_its_quota(monkeypatch: pytest.MonkeyPatch):
+    said = [Reply("u", 403, b"Quota exceeded for quota metric"), Reply("u", 200, b'{"messages": []}')]
+    waits: list[float] = []
+    monkeypatch.setattr(google, "access", lambda _account: "token")
+    monkeypatch.setattr(google, "get", lambda *_: said.pop(0))
+    monkeypatch.setattr(gmail.time, "sleep", waits.append)
+    assert gmail.Gmail("main").ids("orchard") == []
+    assert waits == [gmail.QUOTA_WAIT]

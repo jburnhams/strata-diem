@@ -23,6 +23,7 @@ log = logging.getLogger("strata_diem.mail")
 MOST = 3  # emails kept per entry
 CLOSEST = 40
 WORDED = 60
+REMEMBERED = 2000  # Gmail messages held between entries
 
 
 class Theirs(DeclarativeBase):  # strata-takeout's tables, the columns read here; never created by this app
@@ -106,7 +107,7 @@ def loaded(db: Session, o: Occasion, vector: list[float] | None) -> list[Candida
         q = select(Chunk).join(Message, Message.id == Chunk.message_id)
         for chunk, distance in nearest(db, Chunk.embedding, vector, k=CLOSEST, where=within, select=q):
             close[chunk.message_id] = max(close.get(chunk.message_id, 0.0), 1 - distance)
-    named = [*words(o.title), *words(o.place)][:6]
+    named = list(dict.fromkeys([*words(o.title), *words(o.place)]))[:6]
     ids = set(close)
     if named:
         hit = or_(*(c.ilike(f"%{w}%") for w in named for c in (Message.subject, Message.body_text)))
@@ -178,7 +179,14 @@ def best(o: Occasion, candidates: list[Candidate]) -> list[tuple[Candidate, Verd
         merged[c.key] = c
     judged = [(c, v) for c in merged.values() if (v := judge(o, c.mail, c.similarity))]
     judged.sort(key=lambda p: (-p[1].score, p[0].at))
-    return judged[:MOST]
+    # beside mail that gives the date, one that does not must be nearly as good, or it is another visit's
+    strongest = max((v.score for _, v in judged if v.dated), default=0.0)
+    judged = [(c, v) for c, v in judged if v.dated or v.score >= 0.6 * strongest]
+    # the same mail sent twice (a resend, a forward of a forward) is one piece of evidence
+    once: dict[tuple[str, str, datetime.date], tuple[Candidate, Verdict]] = {}
+    for c, v in judged:
+        once.setdefault((c.mail.sender, c.mail.subject, c.at.date()), (c, v))
+    return list(once.values())[:MOST]
 
 
 def _asked(entry: Entry) -> tuple[Occasion, str] | None:
@@ -257,6 +265,9 @@ def run(
         if entry.mail_key == key and not again:
             continue
         db.commit()  # nothing may stay open while the model and Gmail are asked
+        for kept in read:  # a whole history reads tens of thousands of messages: keep the recent ones only
+            if len(kept) > REMEMBERED:
+                kept.clear()
         vector = None
         if export and embedder:
             try:
