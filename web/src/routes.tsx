@@ -7,6 +7,7 @@ import { EntryScreen } from './screens/EntryScreen'
 import { InboxScreen } from './screens/InboxScreen'
 import { Layout } from './screens/Layout'
 import { NotFoundScreen } from './screens/NotFoundScreen'
+import { ReviewScreen } from './screens/ReviewScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SystemScreen } from './screens/SystemScreen'
 
@@ -16,6 +17,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <CalendarScreen /> },
       { path: 'inbox', element: <InboxScreen /> },
+      { path: 'review', element: <ReviewScreen /> },
       { path: 'new', element: <EntryFormScreen /> },
       { path: 'entries/:id', element: <EntryScreen /> },
       { path: 'entries/:id/edit', element: <EntryFormScreen /> },

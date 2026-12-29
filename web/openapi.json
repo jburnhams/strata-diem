@@ -1,6 +1,24 @@
 {
  "components": {
   "schemas": {
+   "Chosen": {
+    "properties": {
+     "ids": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "title": "Chosen",
+    "type": "object"
+   },
    "Confirmation": {
     "properties": {
      "confirmed": {
@@ -30,6 +48,19 @@
      "mail_model"
     ],
     "title": "DiemSettings",
+    "type": "object"
+   },
+   "Done": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "done"
+    ],
+    "title": "Done",
     "type": "object"
    },
    "EntryIn": {
@@ -680,6 +711,62 @@
     "title": "InboxItem",
     "type": "object"
    },
+   "Proposal": {
+    "properties": {
+     "entry": {
+      "$ref": "#/components/schemas/EntryOut"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "entry",
+     "why"
+    ],
+    "title": "Proposal",
+    "type": "object"
+   },
+   "Queued": {
+    "properties": {
+     "check": {
+      "title": "Check",
+      "type": "integer"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Proposal"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "sure": {
+      "title": "Sure",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "years": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Years",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "sure",
+     "check",
+     "years"
+    ],
+    "title": "Queued",
+    "type": "object"
+   },
    "Range": {
     "properties": {
      "first": {
@@ -1311,6 +1398,162 @@
      }
     },
     "summary": "Post Import"
+   }
+  },
+  "/api/review": {
+   "get": {
+    "operationId": "get_review_api_review_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "queue",
+      "required": false,
+      "schema": {
+       "default": "sure",
+       "enum": [
+        "sure",
+        "check"
+       ],
+       "title": "Queue",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Queued"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Review"
+   }
+  },
+  "/api/review/approve": {
+   "post": {
+    "operationId": "post_approve_api_review_approve_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Chosen"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Approve"
+   }
+  },
+  "/api/review/reject": {
+   "post": {
+    "operationId": "post_reject_api_review_reject_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Chosen"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Reject"
    }
   },
   "/api/settings": {

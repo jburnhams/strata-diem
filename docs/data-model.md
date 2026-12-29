@@ -61,3 +61,11 @@ The database user needs `USAGE` on schemas `location`, `pim` and `garmin` and `S
 - Recurring calendar events give only their first date.
 - People on a photo (Google Takeout names them; strata-models has faces) are not read yet.
 - Entries with no watch and no location abroad use the `timezone` setting.
+
+## Review (`review.py`)
+
+The Review screen asks about proposals that have mail: a booking, a mail-made calendar event, or an email matched to a
+calendar event. **Sure** (tick many, approve once): a stay or photo backs it, the calendar event's mail gives its date or
+carries its ticket, or a booking was confirmed for a time. **To check**: the rest, each shown with its evidence. Calendar
+events with no mail are not asked about (tens of thousands, mostly repeats). Yes sets `confirmed_by_hand`; No removes the
+entry and sets its evidence aside, so no import proposes it again.

@@ -3,17 +3,21 @@
 // one route into another state: `server.use(entriesError)`.
 import { delay, HttpResponse, http } from 'msw'
 import type { Entry, EntryIn, EvidenceIn, Settings } from '../api'
-import { defaultSettings, initialEntries, initialInbox, systemNearlyFull as nearlyFull, systemStatus } from './fixtures'
+import { defaultSettings, initialEntries, initialInbox, initialProposals, systemNearlyFull as nearlyFull, systemStatus } from './fixtures'
 
 /** What the mock server holds. Writes change it, so a test can add an entry and see it listed. */
 export const mock = {
   settings: { ...defaultSettings } as Settings,
   entries: structuredClone(initialEntries),
+  proposals: structuredClone(initialProposals),
+  answered: [] as { answer: string; ids: number[] }[],
 }
 
 export function resetMock() {
   mock.settings = { ...defaultSettings }
   mock.entries = structuredClone(initialEntries)
+  mock.proposals = structuredClone(initialProposals)
+  mock.answered = []
 }
 
 // Matched as paths, so they answer whatever origin and base the app runs under.
@@ -43,6 +47,27 @@ export const handlers = [
   http.put(at('/api/settings'), async ({ request }) => {
     mock.settings = { ...mock.settings, ...((await request.json()) as Partial<Settings>) }
     return HttpResponse.json(mock.settings)
+  }),
+  http.get(at('/api/review'), ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const year = q.get('year')
+    const all = mock.proposals.filter(p => !year || p.entry.date.startsWith(year))
+    const items = all.filter(p => p.queue === q.get('queue'))
+    const sure = all.filter(p => p.queue === 'sure').length
+    const offset = Number(q.get('offset') ?? 0)
+    return HttpResponse.json({
+      items: items.slice(offset, offset + Number(q.get('limit') ?? 50)),
+      total: items.length,
+      sure,
+      check: all.length - sure,
+      years: [...new Set(mock.proposals.map(p => Number(p.entry.date.slice(0, 4))))],
+    })
+  }),
+  http.post(at('/api/review/:answer'), async ({ params, request }) => {
+    const { ids } = (await request.json()) as { ids: number[] }
+    mock.answered.push({ answer: String(params.answer), ids })
+    mock.proposals = mock.proposals.filter(p => !ids.includes(p.entry.id))
+    return HttpResponse.json({ done: ids.length })
   }),
   http.get(at('/api/inbox'), ({ request }) => {
     const month = new URL(request.url).searchParams.get('month') ?? ''
@@ -130,3 +155,6 @@ export const systemUnread = http.get(at('/api/system'), () => HttpResponse.json(
 export const importMissing = http.post(at('/api/inbox/import'), () =>
   HttpResponse.json({ found: 0, new: 0, proposed: 0, nights: 0, missing: ['pim.events', 'garmin.daily'] }),
 )
+
+export const reviewError = http.get(at('/api/review'), down)
+export const reviewEmpty = http.get(at('/api/review'), () => HttpResponse.json({ items: [], total: 0, sure: 0, check: 0, years: [] }))
