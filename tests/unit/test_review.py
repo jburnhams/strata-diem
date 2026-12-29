@@ -69,3 +69,6 @@ def test_a_web_page_for_a_body_reads_as_words():
     assert facts.snippet(body) == "Your visit is on Friday"
     assert facts.snippet("Plain  words < 3") == "Plain words < 3"
     assert facts.listed({"snippet": "<html><table><tr><td>"}) == []
+    assert facts.snippet("<p>Your visit is on Friday</p>") == "Your visit is on Friday"
+    assert facts.snippet("<html><head><style>p { color: red; }") == ""
+    assert facts.snippet("<ada@box> wrote") == "<ada@box> wrote"

@@ -17,8 +17,8 @@ def text(value: object) -> str:
 
 def snippet(body: str) -> str:
     """The opening of a mail as words: some senders put a web page where the plain text should be."""
-    if re.match(r"\s*<(!doctype|html|head|body|table|div)", body, re.IGNORECASE):
-        body = re.sub(r"<[^>]*$", "", text(re.sub(r"(?is)<(style|head|script)\b.*?</\1>", "", body)))
+    if re.match(r"\s*<(!|[a-z][a-z0-9]*[\s/>])", body, re.IGNORECASE):  # a tag, not "<ada@...>"
+        body = re.sub(r"<[^>]*$", "", text(re.sub(r"(?is)<(style|head|script)\b.*?(</\1>|$)", "", body)))
     return " ".join(body.split())[:300]
 
 
