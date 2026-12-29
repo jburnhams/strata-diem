@@ -12,6 +12,8 @@ From strata-python: health, settings, system, docs, the error answers and the we
     DELETE /api/entries/{id}/evidence/{e}   detach one
     GET /api/inbox?month=YYYY-MM            what the sources said, and the entry each went into
     POST /api/inbox/import                  read the sources for some days and propose entries
+    GET /api/review?queue=sure|check        proposals to look at (review.py)
+    POST /api/review/approve|reject         say yes or no to many at once
 
 The routes are typed (response models from `diary`), so `./diem openapi` writes `web/openapi.json`."""
 
@@ -24,7 +26,7 @@ from sqlalchemy.orm import Session
 from strata_python import web
 from strata_python.db.web import DbSession, add_database
 
-from strata_diem import __version__, db, diary, inbox, settings, system
+from strata_diem import __version__, db, diary, inbox, review, settings, system
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -90,6 +92,20 @@ def create_app() -> FastAPI:
     @app.post("/api/inbox/import")
     def post_import(b: inbox.Range, s: DbSession) -> inbox.Imported:
         return inbox.run(s, b)
+
+    @app.get("/api/review")
+    def get_review(
+        s: DbSession, queue: review.Queue = "sure", year: int | None = None, offset: int = 0, limit: int = 50
+    ) -> review.Queued:
+        return review.queue(s, queue, year, max(offset, 0), min(max(limit, 1), 200))
+
+    @app.post("/api/review/approve")
+    def post_approve(b: review.Chosen, s: DbSession) -> review.Done:
+        return review.approve(s, b.ids)
+
+    @app.post("/api/review/reject")
+    def post_reject(b: review.Chosen, s: DbSession) -> review.Done:
+        return review.reject(s, b.ids)
 
     web.add_web(app, STATIC, LANDING)  # last: its catch-all serves the web app at every other path
     return app

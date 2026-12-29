@@ -15,6 +15,13 @@ def text(value: object) -> str:
     return re.sub(r"\n\s*\n+", "\n\n", s).strip()[:MOST]
 
 
+def snippet(body: str) -> str:
+    """The opening of a mail as words: some senders put a web page where the plain text should be."""
+    if re.match(r"\s*<(!|[a-z][a-z0-9]*[\s/>])", body, re.IGNORECASE):  # a tag, not "<ada@...>"
+        body = re.sub(r"<[^>]*$", "", text(re.sub(r"(?is)<(style|head|script)\b.*?(</\1>|$)", "", body)))
+    return " ".join(body.split())[:300]
+
+
 def _who(value: object) -> str:
     d = cast("dict[str, Any]", value) if isinstance(value, dict) else {}
     return str(d.get("displayName") or d.get("name") or d.get("email") or "")
@@ -97,6 +104,8 @@ def listed(details: dict[str, Any] | None) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for key, label in LABELS:
         value = (details or {}).get(key)
+        if key == "snippet":
+            value = snippet(str(value or ""))  # what was kept before mail was tidied
         if value:
             out.append(
                 (label, "\n".join(map(str, cast("list[object]", value))) if isinstance(value, list) else str(value))

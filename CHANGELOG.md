@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-29
 
+**A Review screen for proposals.** Asked for: one quick list to approve many confident ones, and a fuller view for the doubtful.
+
+- **new** `review.py`, three routes in `server/app.py`: proposals with a claim and mail are sorted into sure and to check; approve and reject many at once.
+- **new** `web/src/screens/ReviewScreen.tsx` with stories, tests and baselines; nav link, mocks; regenerated API types.
+- `docs/data-model.md`: what makes one sure.
+
 **Long mail runs stopped when the sign-in token ran out.** Seen on the first run over the whole history: an access token lasts an hour.
 
 - `gmail.py`: a 401 gets a new token once and the request is sent again. `tests/unit/test_mail.py`.
