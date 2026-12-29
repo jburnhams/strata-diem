@@ -117,6 +117,20 @@ def test_mail_is_read_once_and_becomes_proposed_entries(db: Session, box: Box):
     assert [e.source for e in show.evidence] == ["gmail"]
 
 
+def test_no_transaction_is_open_while_the_model_reads(db: Session, box: Box):
+    """Postgres ends a transaction left idle for minutes, which is how long a batch can take."""
+    open_during: list[bool] = []
+
+    def watching(jobs: Sequence[dict[str, Any]]) -> list[dict[str, Any] | None]:
+        open_during.append(db.in_transaction())
+        return reader(jobs)
+
+    discover.run(db, *MARCH, reader=watching)
+    discover.run(db, *MARCH, reader=watching, again=True)
+    assert open_during
+    assert not any(open_during)
+
+
 def test_a_limit_stops_the_run(db: Session, box: Box, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(discover, "CHUNK", 1)
     seen: list[int] = []
