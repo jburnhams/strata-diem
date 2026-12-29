@@ -208,6 +208,7 @@ def clean(answer: dict[str, Any]) -> list[dict[str, str]]:
 
 def _save(db: Session, batch: list[Unread], reader: Reader, result: Discovered) -> None:
     jobs = [{"system": SYSTEM, "prompt": u.prompt, "schema": SCHEMA, "max_tokens": 1500} for u in batch]
+    db.commit()  # the model takes minutes on a busy machine: Postgres ends a transaction left idle that long
     for u, answer in zip(batch, reader(jobs), strict=True):
         if answer is None:
             result.failed += 1
@@ -240,9 +241,10 @@ def run(
             for key, fingerprint, fetch in candidates(box, first, last):
                 result.candidates += 1
                 row = db.get(MailRead, key)
-                if row and row.fingerprint == fingerprint and not again:
-                    continue
+                known = row is not None and row.fingerprint == fingerprint
                 db.commit()  # nothing stays open while Gmail and the model are asked
+                if known and not again:
+                    continue
                 if (unread := fetch()) is None:
                     # remembered as showing nothing, so it is not fetched again
                     kind = "booking" if ":m:" in key else "reply"

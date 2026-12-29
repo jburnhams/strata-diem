@@ -8,6 +8,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-29
 
+**The hourly sync failed on a busy machine.** `discover` left a transaction open while the model read a batch, and Postgres ends one left idle for minutes.
+
+- `discover.py`: nothing is open while the model or Gmail is asked. `tests/unit/test_discover.py`.
+
 **A Review screen for proposals.** Asked for: one quick list to approve many confident ones, and a fuller view for the doubtful.
 
 - **new** `review.py`, three routes in `server/app.py`: proposals with a claim and mail are sorted into sure and to check; approve and reject many at once.
