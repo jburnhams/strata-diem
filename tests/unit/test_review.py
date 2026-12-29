@@ -6,7 +6,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from strata_diem import db, review
+from strata_diem import db, facts, review
 from strata_diem.models import Entry, Evidence
 
 NOW = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
@@ -28,6 +28,7 @@ def add(s: Session, title: str, *evidence: Evidence, year: int = 2025, proposed:
 def test_sorting():
     calendar, stay = ev("google_calendar", "calendar"), ev("places", "stay")
     assert review.sort([stay]) is None
+    assert review.sort([ev("gmail", "calendar")]) == ("sure", "Google Calendar made it from a booking email")
     assert review.sort([calendar, stay]) == ("sure", "You were there")
     assert review.sort([calendar, ev("gmail", "email", "title words, the date")]) == (
         "sure",
@@ -61,3 +62,10 @@ def test_queues_and_answers(client: TestClient):
     assert client.get(f"/api/entries/{boiler}").status_code == 404
     assert client.get("/api/review?queue=check").json()["check"] == 0
     assert client.post("/api/review/approve", json={"ids": []}).status_code >= 400
+
+
+def test_a_web_page_for_a_body_reads_as_words():
+    body = "<!DOCTYPE html><html><head><style>p {x}</style></head><body><p>Your visit is on  Friday</p><p style='fo"
+    assert facts.snippet(body) == "Your visit is on Friday"
+    assert facts.snippet("Plain  words < 3") == "Plain words < 3"
+    assert facts.listed({"snippet": "<html><table><tr><td>"}) == []

@@ -25,7 +25,7 @@ describe('Review', () => {
     expect(screen.getByRole('link', { name: 'Re: Boiler' })).toHaveAttribute('href', 'https://mail.example.com/boiler')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Year' }), '2026')
     expect(router.state.location.search).toContain('year=2026')
-    await user.click(await screen.findByRole('button', { name: 'Yes, it happened' }))
+    await user.click(await screen.findByRole('button', { name: 'Yes' }))
     unmount()
     await waitFor(() => expect(mock.answered).toEqual([{ answer: 'approve', ids: [23] }]))
   })

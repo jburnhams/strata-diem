@@ -129,6 +129,19 @@ function Queue({ data, queue, offset, onPage }: { data: Queued; queue: QueueName
 
   return (
     <div className="grid gap-4">
+      {/* stays in view however far down the list is ticked */}
+      <div className="sticky top-0 z-10 bg-background">
+        {selection.count > 0 ? (
+          <BulkBar count={selection.count} noun={['entry', 'entries']} onClear={selection.clear}>
+            <Button onClick={() => answer('reject', selection.selectedRows)}>
+              <X aria-hidden /> Reject {format.integer(selection.count)}
+            </Button>
+            <Button variant="default" onClick={() => answer('approve', selection.selectedRows)}>
+              <Check aria-hidden /> Approve {format.integer(selection.count)}
+            </Button>
+          </BulkBar>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Checkbox
           label={`Select all ${format.integer(shown.length)} shown`}
@@ -164,16 +177,6 @@ function Queue({ data, queue, offset, onPage }: { data: Queued; queue: QueueName
             Older
           </Button>
         </nav>
-      ) : null}
-      {selection.count > 0 ? (
-        <BulkBar count={selection.count} noun={['entry', 'entries']} onClear={selection.clear}>
-          <Button onClick={() => answer('reject', selection.selectedRows)}>
-            <X aria-hidden /> Reject {format.integer(selection.count)}
-          </Button>
-          <Button variant="default" onClick={() => answer('approve', selection.selectedRows)}>
-            <Check aria-hidden /> Approve {format.integer(selection.count)}
-          </Button>
-        </BulkBar>
       ) : null}
       <UndoBar undoable={undoable} />
     </div>
@@ -233,7 +236,7 @@ function Card({ p, box, onAnswer }: { p: Proposal; box: React.ReactNode; onAnswe
       </ul>
       <div className="flex gap-2">
         <Button onClick={() => onAnswer('approve')}>
-          <Check aria-hidden /> Yes, it happened
+          <Check aria-hidden /> Yes
         </Button>
         <Button onClick={() => onAnswer('reject')}>
           <X aria-hidden /> No

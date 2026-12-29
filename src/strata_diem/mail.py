@@ -15,7 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from strata_python.clients import models as service
 from strata_python.db.vectors import Vector, nearest
 
-from strata_diem import gmail, google, sources
+from strata_diem import facts, gmail, google, sources
 from strata_diem.matching import RULES, Mail, Occasion, Verdict, judge, words
 from strata_diem.models import Entry, Evidence
 
@@ -226,7 +226,7 @@ def _attach(db: Session, entry: Entry, event: str, picks: list[tuple[Candidate, 
         row.details = {
             "why": ", ".join(v.why),
             "from": c.mail.sender,
-            "snippet": " ".join(c.mail.body.split())[:300],
+            "snippet": facts.snippet(c.mail.body),
             "score": v.score,
         }
     return new

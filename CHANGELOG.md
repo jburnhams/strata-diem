@@ -10,8 +10,6 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 - **new** `web/src/screens/ReviewScreen.tsx` with stories, tests and baselines; nav link, mocks; regenerated API types.
 - `docs/data-model.md`: what makes one sure.
 
-## 2026-12-29
-
 **Long mail runs stopped when the sign-in token ran out.** Seen on the first run over the whole history: an access token lasts an hour.
 
 - `gmail.py`: a 401 gets a new token once and the request is sent again. `tests/unit/test_mail.py`.

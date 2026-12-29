@@ -3,7 +3,8 @@
 Only entries something claims are asked about (a calendar event, a booking or an email): where you were and what you
 photographed is evidence, not a question. Nothing is stored about the sorting; it follows the evidence each time.
 
-Sure: the claim is backed by being there (a stay or photo), a calendar event has a mail that gives its date or carries
+Sure: the claim is backed by being there (a stay or photo), Google Calendar made a timed event from a booking mail, a
+calendar event has a mail that gives its date or carries
 its ticket, or a booking was confirmed for a time."""
 
 import datetime
@@ -60,6 +61,8 @@ def sort(evidence: Sequence[Evidence]) -> tuple[Queue, str] | None:
             return "sure", "In your calendar, with its email"
     if any(str((e.details or {}).get("why", "")).startswith("booked") and not e.all_day for e in bookings):
         return "sure", "Booking confirmed for a time"
+    if any(e.source == "gmail" and not e.all_day for e in calendar):
+        return "sure", "Google Calendar made it from a booking email"
     if calendar:
         return "check", "In your calendar, the email is a weaker match" if mails else "In your calendar only"
     if bookings:
