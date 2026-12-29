@@ -68,13 +68,21 @@ class Gmail:
         return google.answer(self._get(f"{API}/{ident}", {"format": "full"}), "a message")
 
     def _get(self, url: str, params: dict[str, str]) -> Reply:
-        """`google.get`, waiting out Gmail's per-minute quota, which it reports as a 403 as well as a 429."""
-        for attempt in range(1, TRIES):
+        """`google.get`, waiting out Gmail's per-minute quota (reported as a 403 as well as a 429), and signing in
+        again when the access token has run out: it lasts an hour, and a run over years of mail lasts far longer."""
+        waits = 0
+        renewed = False
+        while True:
             r = google.get(url, self.token, params)
-            if not (r.status == 429 or (r.status == 403 and ("Quota exceeded" in r.text() or "ateLimit" in r.text()))):
+            if r.status == 401 and not renewed:
+                self.token, renewed = google.access(self.account), True
+            elif waits < TRIES - 1 and (
+                r.status == 429 or (r.status == 403 and ("Quota exceeded" in r.text() or "ateLimit" in r.text()))
+            ):
+                waits += 1
+                time.sleep(QUOTA_WAIT * waits)
+            else:
                 return r
-            time.sleep(QUOTA_WAIT * attempt)
-        return google.get(url, self.token, params)
 
 
 def _parts(part: dict[str, Any]) -> list[dict[str, Any]]:
