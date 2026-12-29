@@ -229,3 +229,17 @@ def test_gmail_waits_out_its_quota(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(gmail.time, "sleep", waits.append)
     assert gmail.Gmail("main").ids("orchard") == []
     assert waits == [gmail.QUOTA_WAIT]
+
+
+def test_a_long_run_signs_in_again_when_its_token_expires(http_server: Any, monkeypatch: pytest.MonkeyPatch):
+    tokens = iter(["old", "new"])
+    monkeypatch.setattr(google, "access", lambda account: next(tokens))  # Google's sign-in: a true external
+    http_server.route("GET", "/m", {}, status=401, once=True)
+    http_server.route("GET", "/m", {}, once=True)
+    box = gmail.Gmail("main")
+    monkeypatch.setattr(gmail, "API", f"{http_server.url}/m")
+    assert box.ids("anything") == []
+    assert [{k.lower(): v for k, v in r.headers.items()}["authorization"] for r in http_server.requests] == [
+        "Bearer old",
+        "Bearer new",
+    ]
