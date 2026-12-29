@@ -118,17 +118,19 @@ def test_mail_is_read_once_and_becomes_proposed_entries(db: Session, box: Box):
 
 
 def test_no_transaction_is_open_while_the_model_reads(db: Session, box: Box):
-    """Postgres ends a transaction left idle for minutes, which is how long a batch can take."""
+    """Postgres ends a transaction left idle for minutes, which is how long a batch can take. One unread mail is
+    followed by ones already read, whose lookups must not leave one open for the model."""
     open_during: list[bool] = []
 
     def watching(jobs: Sequence[dict[str, Any]]) -> list[dict[str, Any] | None]:
         open_during.append(db.in_transaction())
         return reader(jobs)
 
-    discover.run(db, *MARCH, reader=watching)
-    discover.run(db, *MARCH, reader=watching, again=True)
-    assert open_during
-    assert not any(open_during)
+    discover.run(db, *MARCH, reader=reader)
+    db.delete(db.get_one(MailRead, "main:m:a1"))
+    db.commit()
+    assert discover.run(db, *MARCH, reader=watching).read == 1
+    assert open_during == [False]
 
 
 def test_a_limit_stops_the_run(db: Session, box: Box, monkeypatch: pytest.MonkeyPatch):
