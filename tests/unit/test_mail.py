@@ -243,3 +243,14 @@ def test_a_long_run_signs_in_again_when_its_token_expires(http_server: Any, monk
         "Bearer old",
         "Bearer new",
     ]
+
+
+def test_a_refused_sign_in_is_renewed_only_once(http_server: Any, monkeypatch: pytest.MonkeyPatch):
+    tokens = iter(["old", "new"])  # a third sign-in would run out
+    monkeypatch.setattr(google, "access", lambda account: next(tokens))
+    http_server.route("GET", "/m", {}, status=401)
+    box = gmail.Gmail("main")
+    monkeypatch.setattr(gmail, "API", f"{http_server.url}/m")
+    with pytest.raises(google.GoogleError, match="401"):
+        box.ids("anything")
+    assert len(http_server.requests) == 2
